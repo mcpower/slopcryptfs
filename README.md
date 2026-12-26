@@ -3,6 +3,27 @@
 
 <a href='./README.md'>EN</a> | <a href='./README_zh-CN.md'>中文</a>
 
+slopcryptfs
+------
+This is an AI slop fork of cppcryptfs with the following features:
+- **Replace Dokany with [WinFsp](https://winfsp.dev/)**. Dokany was causing a bunch of issues, [some acknowledged](https://github.com/dokan-dev/dokany/blob/master/tests/fstest/CONFORMANCE_GAPS.md) and some not. Fixing those bugs was harder than just porting this project from Dokany to WinFsp.
+  - Reverse mode is not (and will not be) supported for maintenance purposes.
+  - Mount Manager / Recycle Bin isn't supported either.
+- Miscellaneous bugfixes Gemini Neon (High) somehow found just by me asking "any other race conditions?"
+
+The code itself is 100% slop:
+- All written by Gemini Neon (High).
+- All reviewed by Hydrogen, Helium, Neon, Carbon at their maximum effort levels, plus Opus 5.5 (Medium).
+- **Zero human review.** I slopped this out while sick. Even if I wasn't sick, I don't have any filesystem experience so I wouldn't be able to meaningfully review it.
+
+I have used it myself with fewer issues than the Dokan implementation. This is provided with zero warranty.
+
+slopcryptfs requires [WinFsp 2.0+](https://winfsp.dev/) **instead of** Dokany. If, like me, you installed Dokany because of cppcryptfs, you can uninstall it after moving over to slopcryptfs.
+
+I haven't changed any branding so the executables are still branded as cppcryptfs.
+
+Original README below:
+
 cppcryptfs
 ------
 cppcryptfs is based on the design of [gocryptfs](https://github.com/rfjakob/gocryptfs), an encrypted overlay filesystem written in Go.

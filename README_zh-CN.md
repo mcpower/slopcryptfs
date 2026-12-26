@@ -3,6 +3,11 @@
 
 <a href='./README.md'>EN</a> | <a href='./README_zh-CN.md'>中文</a>
 
+slopcryptfs
+------
+
+我不会写很 technical 的中文。你看一看英语 README 吧。
+
 cppcryptfs
 ------
 
