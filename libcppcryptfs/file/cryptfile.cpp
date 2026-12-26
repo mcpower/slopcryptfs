@@ -310,8 +310,6 @@ BOOL CryptFileForward::FlushOutput(LONGLONG& beginblock, BYTE *outputbuf, int& o
 {
 	long long outputoffset = FILE_HEADER_LEN + beginblock*m_con->GetConfig()->GetCipherBS();
 
-	GoShared();
-
 	OVERLAPPED ov;
 	SetOverlapped(&ov, outputoffset);
 
@@ -371,6 +369,10 @@ BOOL CryptFileForward::Write(const unsigned char *buf, DWORD buflen, LPDWORD pNw
 	if (m_real_file_size == (long long)-1)
 		return FALSE;
 
+	assert(m_bExclusiveLock);
+	if (!m_bExclusiveLock)
+		return FALSE;
+
 	if (!pNwritten || !buf)
 		return FALSE;
 
@@ -409,23 +411,13 @@ BOOL CryptFileForward::Write(const unsigned char *buf, DWORD buflen, LPDWORD pNw
 		}
 	}	
 
-	// if we're going to increase the size of the file we need
-	// to hold onto exclusive access
-
-	bool bGrowingFile = false;
-
 	if (m_is_empty) {
-		bGrowingFile = true;
 		if (!WriteVersionAndFileId())
 			return FALSE;	
 	} else {
 		LARGE_INTEGER size_down;
 		size_down.QuadPart = m_real_file_size;
 		adjust_file_offset_down(size_down, m_con->GetConfig()->GetCipherBlockOverhead());
-
-		if (offset + buflen > size_down.QuadPart) {
-			bGrowingFile = true;
-		}
 
 		// if creating a hole, call this->SetEndOfFile() to deal with last block if necessary
 		if ((offset > size_down.QuadPart) && (size_down.QuadPart % PLAIN_BS)) {
@@ -509,11 +501,6 @@ BOOL CryptFileForward::Write(const unsigned char *buf, DWORD buflen, LPDWORD pNw
 			}
 
 			if (blockoff == 0 && bytesleft >= PLAIN_BS) { // overwriting whole blocks
-				
-				// if bGrowingFile is true then we've got exclusive access for the duration of this operation
-				if (!bGrowingFile) 
-					GoShared();
-
 				if (outputbuf) {
 					if (outputbytes == 0)
 						beginblock = blockno;
@@ -545,10 +532,6 @@ BOOL CryptFileForward::Write(const unsigned char *buf, DWORD buflen, LPDWORD pNw
 				unsigned char blockbuf[PLAIN_BS];
 
 				memset(blockbuf, 0, sizeof(blockbuf));				
-
-				// if bGrowingFile is true then we've got exclusive access for the duration of this operation
-				if (!bGrowingFile)
-					GoExclusive(); // we need exclusive access
 
 				int blockbytes = read_block(m_con, m_handle, NULL, 0, NULL, m_header.fileid, blockno, blockbuf, context.get());
 
@@ -673,6 +656,10 @@ BOOL
 CryptFileForward::SetEndOfFile(LONGLONG offset, BOOL bSet)
 {
 	if (m_real_file_size == (long long)-1)
+		return FALSE;
+
+	assert(m_bExclusiveLock);
+	if (!m_bExclusiveLock)
 		return FALSE;
 
 	if (m_handle == NULL || m_handle == INVALID_HANDLE_VALUE)

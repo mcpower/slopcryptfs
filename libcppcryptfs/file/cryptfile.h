@@ -127,16 +127,6 @@ private:
 		ReLock(m_bExclusiveLock);
 	}
 
-	void GoExclusive()
-	{
-		ReLock(true);
-	}
-
-	void GoShared()
-	{	
-		ReLock(false);
-	}
-
 public:
 
 
