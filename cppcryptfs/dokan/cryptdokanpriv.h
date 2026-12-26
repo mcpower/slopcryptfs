@@ -27,23 +27,31 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 */
 
+// NTSTATUS is pulled in via <bcrypt.h> below. Translation units that also need
+// STATUS_* constants from <ntstatus.h> must establish WIN32_NO_STATUS before
+// <windows.h> (or include <winfsp/winfsp.h>) to avoid C4005 macro redefinitions.
+#include <windows.h>
+#include <bcrypt.h>
+#include <functional>
+#include <string>
 #include <unordered_map>
+
+class CryptContext;
 
 typedef int(WINAPI *PCryptStoreStreamName)(
 	PWIN32_FIND_STREAM_DATA, LPCWSTR encrypted_name,
-	unordered_map<wstring, wstring> *pmap);
+	std::unordered_map<std::wstring, std::wstring> *pmap);
 
-NTSTATUS DOKAN_CALLBACK CryptFindStreamsInternal(
-	LPCWSTR FileName, PFillFindStreamData FillFindStreamData,
-	PVOID FindStreamsContext, PDOKAN_FILE_INFO DokanFileInfo, PCryptStoreStreamName StoreStreamName,
-	unordered_map<wstring, wstring> *pmap);
+typedef std::function<bool(const WIN32_FIND_STREAM_DATA &)> CryptStreamSink;
+
+NTSTATUS CryptEnumStreams(
+	CryptContext *con, LPCWSTR FileName, const CryptStreamSink *sink,
+	PCryptStoreStreamName StoreStreamName,
+	std::unordered_map<std::wstring, std::wstring> *pmap);
 
 int WINAPI
 CryptCaseStreamsCallback(PWIN32_FIND_STREAM_DATA pfdata, LPCWSTR encrypted_name,
-	unordered_map<wstring, wstring> *pmap);
-
-#define GetContext()                                                           \
-  ((CryptContext *)DokanFileInfo->DokanOptions->GlobalContext)
+	std::unordered_map<std::wstring, std::wstring> *pmap);
 
 #define UNMOUNT_TIMEOUT 30000
 #define MOUNT_TIMEOUT 30000

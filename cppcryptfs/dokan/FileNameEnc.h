@@ -27,8 +27,8 @@ THE SOFTWARE.
 */
 
 #pragma once
-#include "dokan/dokan.h"
 
+#include <windows.h>
 #include <string>
 
 #include "context/cryptcontext.h"
@@ -55,7 +55,6 @@ using namespace std;
 
 class FileNameEnc {
 private:
-	PDOKAN_FILE_INFO m_dokan_file_info;
 	wstring m_enc_path;
 	wstring m_correct_case_path;
 	string *m_actual_encrypted;
@@ -66,6 +65,7 @@ private:
 	bool m_failed;
 	bool m_file_existed; // valid only if case cache is used
 	bool m_force_case_cache_notfound;
+	DWORD m_last_error;
 
 public:
 	LPCWSTR CorrectCasePath() {
@@ -91,8 +91,8 @@ private:
 
 public:
 	FileNameEnc() = delete;
-	FileNameEnc(PDOKAN_FILE_INFO DokanFileInfo, const WCHAR *fname,
+	FileNameEnc(CryptContext *con, const WCHAR *fname,
 		string *actual_encrypted = NULL,
-		bool ignorecasecache = false);
+		bool forceCaseCacheNotFound = false);
 	virtual ~FileNameEnc();
 };

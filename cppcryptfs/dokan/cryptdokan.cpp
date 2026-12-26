@@ -102,6 +102,9 @@ THE SOFTWARE.
 #include "ui/locutils.h"
 #include <atlstr.h>
 
+#define GetContext()                                                           \
+  ((CryptContext *)DokanFileInfo->DokanOptions->GlobalContext)
+
 static DWORD g_SessionId;
 static BOOL  g_GotSessionId = FALSE;
 
@@ -313,7 +316,7 @@ CryptCreateFile(LPCWSTR FileName, PDOKAN_IO_SECURITY_CONTEXT SecurityContext,
                 PDOKAN_FILE_INFO DokanFileInfo) {
 
   string actual_encrypted;
-  FileNameEnc filePath(DokanFileInfo, FileName, &actual_encrypted);
+  FileNameEnc filePath(GetContext(), FileName, &actual_encrypted);
   HANDLE handle = NULL;
   DWORD fileAttr;
   NTSTATUS status = STATUS_SUCCESS;
@@ -722,7 +725,7 @@ CryptCreateFile(LPCWSTR FileName, PDOKAN_IO_SECURITY_CONTEXT SecurityContext,
 
 static void DOKAN_CALLBACK CryptCloseFile(LPCWSTR FileName,
                                           PDOKAN_FILE_INFO DokanFileInfo) {
-  FileNameEnc filePath(DokanFileInfo, FileName);
+  FileNameEnc filePath(GetContext(), FileName);
 
   if (DokanFileInfo->Context) {
     DbgPrint(L"CloseFile: %s, %x\n", FileName, (DWORD)DokanFileInfo->Context);
@@ -743,7 +746,7 @@ static void DOKAN_CALLBACK CryptCloseFile(LPCWSTR FileName,
 
 static void DOKAN_CALLBACK CryptCleanup(LPCWSTR FileName,
                                         PDOKAN_FILE_INFO DokanFileInfo) {
-  FileNameEnc filePath(DokanFileInfo, FileName);
+  FileNameEnc filePath(GetContext(), FileName);
 
   if (DokanFileInfo->Context) {
     DbgPrint(L"Cleanup: %s, %x\n\n", FileName, (DWORD)DokanFileInfo->Context);
@@ -793,7 +796,7 @@ static NTSTATUS DOKAN_CALLBACK CryptReadFile(LPCWSTR FileName, LPVOID Buffer,
                                              LPDWORD ReadLength,
                                              LONGLONG Offset,
                                              PDOKAN_FILE_INFO DokanFileInfo) {
-  FileNameEnc filePath(DokanFileInfo, FileName);
+  FileNameEnc filePath(GetContext(), FileName);
   HANDLE handle = (HANDLE)DokanFileInfo->Context;
   BOOL opened = FALSE;
   NTSTATUS ret_status = STATUS_SUCCESS;
@@ -870,7 +873,7 @@ static NTSTATUS DOKAN_CALLBACK CryptWriteFile(LPCWSTR FileName, LPCVOID Buffer,
                                               LPDWORD NumberOfBytesWritten,
                                               LONGLONG Offset,
                                               PDOKAN_FILE_INFO DokanFileInfo) {
-  FileNameEnc filePath(DokanFileInfo, FileName);
+  FileNameEnc filePath(GetContext(), FileName);
   HANDLE handle = (HANDLE)DokanFileInfo->Context;
   BOOL opened = FALSE;
   NTSTATUS ret_status = STATUS_SUCCESS;
@@ -932,7 +935,7 @@ static NTSTATUS DOKAN_CALLBACK CryptWriteFile(LPCWSTR FileName, LPCVOID Buffer,
 
 static NTSTATUS DOKAN_CALLBACK
 CryptFlushFileBuffers(LPCWSTR FileName, PDOKAN_FILE_INFO DokanFileInfo) {
-  FileNameEnc filePath(DokanFileInfo, FileName);
+  FileNameEnc filePath(GetContext(), FileName);
   HANDLE handle = (HANDLE)DokanFileInfo->Context;
 
   DbgPrint(L"FlushFileBuffers : %s\n", FileName);
@@ -954,7 +957,7 @@ CryptFlushFileBuffers(LPCWSTR FileName, PDOKAN_FILE_INFO DokanFileInfo) {
 static NTSTATUS DOKAN_CALLBACK CryptGetFileInformation(
     LPCWSTR FileName, LPBY_HANDLE_FILE_INFORMATION HandleFileInformation,
     PDOKAN_FILE_INFO DokanFileInfo) {
-  FileNameEnc filePath(DokanFileInfo, FileName);
+  FileNameEnc filePath(GetContext(), FileName);
   HANDLE handle = (HANDLE)DokanFileInfo->Context;
   BOOL opened = FALSE;
 
@@ -1020,7 +1023,7 @@ static NTSTATUS DOKAN_CALLBACK
 CryptFindFiles(LPCWSTR FileName,
                PFillFindData FillFindData, // function pointer
                PDOKAN_FILE_INFO DokanFileInfo) {
-  FileNameEnc filePath(DokanFileInfo, FileName);
+  FileNameEnc filePath(GetContext(), FileName);
   size_t fileLen = 0;
   HANDLE hFind = NULL;
 
@@ -1048,7 +1051,7 @@ CryptFindFiles(LPCWSTR FileName,
 static NTSTATUS DOKAN_CALLBACK CryptDeleteFile(LPCWSTR FileName,
                                                PDOKAN_FILE_INFO DokanFileInfo) {
 
-  FileNameEnc filePath(DokanFileInfo, FileName);
+  FileNameEnc filePath(GetContext(), FileName);
   HANDLE handle = (HANDLE)DokanFileInfo->Context;
 
   DbgPrint(L"DeleteFile %s - %d\n", FileName, DokanFileInfo->DeletePending);
@@ -1082,7 +1085,7 @@ static NTSTATUS DOKAN_CALLBACK CryptDeleteFile(LPCWSTR FileName,
 static NTSTATUS DOKAN_CALLBACK
 CryptDeleteDirectory(LPCWSTR FileName, PDOKAN_FILE_INFO DokanFileInfo) {
 
-  FileNameEnc filePath(DokanFileInfo, FileName);
+  FileNameEnc filePath(GetContext(), FileName);
 
   DbgPrint(L"DeleteDirectory %s - %d\n", FileName,
            DokanFileInfo->DeletePending);
@@ -1112,8 +1115,8 @@ static NTSTATUS CryptMoveFileInternal(LPCWSTR FileName, // existing file name
   needRepair = false;
 
   string actual_encrypted;
-  FileNameEnc filePath(DokanFileInfo, FileName);
-  FileNameEnc newFilePath(DokanFileInfo, NewFileName, &actual_encrypted,
+  FileNameEnc filePath(GetContext(), FileName);
+  FileNameEnc newFilePath(GetContext(), NewFileName, &actual_encrypted,
                           repairName);
 
   DbgPrint(L"MoveFile %s -> %s\n\n", FileName, NewFileName);
@@ -1297,9 +1300,8 @@ CryptMoveFile(LPCWSTR FileName, // existing file name
                     compare_names(GetContext(), stream.c_str(), L"::$DATA");
       }
       if (!is_stream)
-        CryptFindStreamsInternal(FileName, NULL, NULL, DokanFileInfo,
-                                 StoreRenameStreamCallback,
-                                 &rename_streams_map);
+        CryptEnumStreams(GetContext(), FileName, nullptr,
+                         StoreRenameStreamCallback, &rename_streams_map);
     }
   }
 
@@ -1322,11 +1324,11 @@ CryptMoveFile(LPCWSTR FileName, // existing file name
           continue;
         }
 
-        FileNameEnc newNameWithoutStream(DokanFileInfo, NewFileName);
+        FileNameEnc newNameWithoutStream(GetContext(), NewFileName);
         wstring newEncNameWithOldEncStream =
             (LPCWSTR)newNameWithoutStream + it.first;
         wstring newNameWithStream = NewFileName + it.second;
-        FileNameEnc newEncNameWithNewEncStream(DokanFileInfo,
+        FileNameEnc newEncNameWithNewEncStream(GetContext(),
                                                newNameWithStream.c_str());
 
         HANDLE hStreamSrc = CreateFile(
@@ -1394,7 +1396,7 @@ CryptMoveFile(LPCWSTR FileName, // existing file name
       GetContext()->GetConfig()->DirIV())
   {
     // remove now stale dir iv cache entries for the moved directory and its children
-    FileNameEnc filePath(DokanFileInfo, FileName);
+    FileNameEnc filePath(GetContext(), FileName);
     GetContext()->m_dir_iv_cache.remove_tree(filePath);
   }
 
@@ -1405,7 +1407,7 @@ static NTSTATUS DOKAN_CALLBACK CryptLockFile(LPCWSTR FileName,
                                              LONGLONG ByteOffset,
                                              LONGLONG Length,
                                              PDOKAN_FILE_INFO DokanFileInfo) {
-  FileNameEnc filePath(DokanFileInfo, FileName);
+  FileNameEnc filePath(GetContext(), FileName);
   HANDLE handle;
 
   DbgPrint(L"LockFile %s\n", FileName);
@@ -1439,7 +1441,7 @@ static NTSTATUS DOKAN_CALLBACK CryptLockFile(LPCWSTR FileName,
 
 static NTSTATUS DOKAN_CALLBACK CryptSetEndOfFile(
     LPCWSTR FileName, LONGLONG ByteOffset, PDOKAN_FILE_INFO DokanFileInfo) {
-  FileNameEnc filePath(DokanFileInfo, FileName);
+  FileNameEnc filePath(GetContext(), FileName);
   HANDLE handle;
 
   DbgPrint(L"SetEndOfFile %s, %I64d\n", FileName, ByteOffset);
@@ -1472,7 +1474,7 @@ static NTSTATUS DOKAN_CALLBACK CryptSetEndOfFile(
 
 static NTSTATUS DOKAN_CALLBACK CryptSetAllocationSize(
     LPCWSTR FileName, LONGLONG AllocSize, PDOKAN_FILE_INFO DokanFileInfo) {
-  FileNameEnc filePath(DokanFileInfo, FileName);
+  FileNameEnc filePath(GetContext(), FileName);
   HANDLE handle;
   LARGE_INTEGER fileSize;
 
@@ -1533,7 +1535,7 @@ static NTSTATUS DOKAN_CALLBACK CryptSetAllocationSize(
 static NTSTATUS DOKAN_CALLBACK CryptSetFileAttributes(
     LPCWSTR FileName, DWORD FileAttributes, PDOKAN_FILE_INFO DokanFileInfo) {
 
-  FileNameEnc filePath(DokanFileInfo, FileName);
+  FileNameEnc filePath(GetContext(), FileName);
 
   DbgPrint(L"SetFileAttributes %s, %x\n", FileName, FileAttributes);
 
@@ -1559,7 +1561,7 @@ static NTSTATUS DOKAN_CALLBACK
 CryptSetFileTime(LPCWSTR FileName, CONST FILETIME *CreationTime,
                  CONST FILETIME *LastAccessTime, CONST FILETIME *LastWriteTime,
                  PDOKAN_FILE_INFO DokanFileInfo) {
-  FileNameEnc filePath(DokanFileInfo, FileName);
+  FileNameEnc filePath(GetContext(), FileName);
   HANDLE handle;
 
   handle = (HANDLE)DokanFileInfo->Context;
@@ -1585,7 +1587,7 @@ static NTSTATUS DOKAN_CALLBACK CryptUnlockFile(LPCWSTR FileName,
                                                LONGLONG ByteOffset,
                                                LONGLONG Length,
                                                PDOKAN_FILE_INFO DokanFileInfo) {
-  FileNameEnc filePath(DokanFileInfo, FileName);
+  FileNameEnc filePath(GetContext(), FileName);
   HANDLE handle;
 
   DbgPrint(L"UnlockFile %s\n", FileName);
@@ -1619,7 +1621,7 @@ static NTSTATUS DOKAN_CALLBACK CryptGetFileSecurity(
     LPCWSTR FileName, PSECURITY_INFORMATION SecurityInformation,
     PSECURITY_DESCRIPTOR SecurityDescriptor, ULONG BufferLength,
     PULONG LengthNeeded, PDOKAN_FILE_INFO DokanFileInfo) {
-  FileNameEnc filePath(DokanFileInfo, FileName);
+  FileNameEnc filePath(GetContext(), FileName);
 
   BOOLEAN requestingSaclInfo;
 
@@ -1723,7 +1725,7 @@ static NTSTATUS DOKAN_CALLBACK CryptSetFileSecurity(
     PSECURITY_DESCRIPTOR SecurityDescriptor, ULONG SecurityDescriptorLength,
     PDOKAN_FILE_INFO DokanFileInfo) {
   HANDLE handle;
-  FileNameEnc filePath(DokanFileInfo, FileName);
+  FileNameEnc filePath(GetContext(), FileName);
 
   UNREFERENCED_PARAMETER(SecurityDescriptorLength);
 
@@ -1839,13 +1841,13 @@ NTSYSCALLAPI NTSTATUS NTAPI NtQueryInformationFile(
  * END
  */
 
-NTSTATUS DOKAN_CALLBACK CryptFindStreamsInternal(
-    LPCWSTR FileName, PFillFindStreamData FillFindStreamData,
-    PVOID FindStreamsContext, PDOKAN_FILE_INFO DokanFileInfo, PCryptStoreStreamName StoreStreamName,
+NTSTATUS CryptEnumStreams(
+    CryptContext *con, LPCWSTR FileName, const CryptStreamSink *sink,
+    PCryptStoreStreamName StoreStreamName,
     unordered_map<wstring, wstring> *pmap) {
-  FileNameEnc filePath(DokanFileInfo, FileName);
+  FileNameEnc filePath(con, FileName);
   HANDLE hFind;
-  WIN32_FIND_STREAM_DATA findData;
+  WIN32_FIND_STREAM_DATA findData = {};
   DWORD error;
   int count = 0;
 
@@ -1853,16 +1855,16 @@ NTSTATUS DOKAN_CALLBACK CryptFindStreamsInternal(
 
   DbgPrint(L"FindStreams :%s\n", FileName);
 
-  if (rt_is_virtual_file(GetContext(), FileName)) {
+  if (rt_is_virtual_file(con, FileName)) {
     wcscpy_s(findData.cStreamName, L"::$DATA");
-    if (rt_is_dir_iv_file(GetContext(), FileName)) {
+    if (rt_is_dir_iv_file(con, FileName)) {
 
       findData.StreamSize.QuadPart = DIR_IV_LEN;
 
-    } else if (rt_is_name_file(GetContext(), FileName)) {
+    } else if (rt_is_name_file(con, FileName)) {
       BYTE dir_iv[DIR_IV_LEN];
 
-      if (!derive_path_iv(GetContext(), FileName, dir_iv, TYPE_DIRIV)) {
+      if (!derive_path_iv(con, FileName, dir_iv, TYPE_DIRIV)) {
         return ToNtStatus(ERROR_PATH_NOT_FOUND);
       }
       wstring storage, bare_filename;
@@ -1870,7 +1872,7 @@ NTSTATUS DOKAN_CALLBACK CryptFindStreamsInternal(
       if (!get_bare_filename(FileName, bare_filename))
         return ToNtStatus(ERROR_PATH_NOT_FOUND);
       const WCHAR *dname =
-          encrypt_filename(GetContext(), dir_iv, bare_filename.c_str(), storage,
+          encrypt_filename(con, dir_iv, bare_filename.c_str(), storage,
                            &actual_encrypted);
       if (!dname)
         return ToNtStatus(ERROR_PATH_NOT_FOUND);
@@ -1878,89 +1880,97 @@ NTSTATUS DOKAN_CALLBACK CryptFindStreamsInternal(
     } else {
       return ToNtStatus(ERROR_PATH_NOT_FOUND);
     }
-    if (FillFindStreamData)
-        bFillOk = FillFindStreamData(&findData, FindStreamsContext);       
-    
+    if (sink && *sink)
+        bFillOk = (*sink)(findData) ? TRUE : FALSE;
+    if (bFillOk && StoreStreamName && pmap) {
+      StoreStreamName(&findData, findData.cStreamName, pmap);
+    }
+
     DbgPrint(L"FindStreams on virtual file\n");
-    return bFillOk ? STATUS_SUCCESS : STATUS_BUFFER_OVERFLOW;   
+    return bFillOk ? STATUS_SUCCESS : STATUS_BUFFER_OVERFLOW;
+  }
+
+  SetLastError(0);
+  const WCHAR *encPath = static_cast<const WCHAR *>(filePath);
+  if (!encPath) {
+    error = GetLastError();
+    return ToNtStatus(error ? error : ERROR_PATH_NOT_FOUND);
   }
 
   wstring encrypted_name;
 
-  hFind = FindFirstStreamW(filePath, FindStreamInfoStandard, &findData, 0);
+  struct FindHandleGuard {
+    HANDLE handle;
+    explicit FindHandleGuard(HANDLE h) : handle(h) {}
+    FindHandleGuard(const FindHandleGuard &) = delete;
+    FindHandleGuard &operator=(const FindHandleGuard &) = delete;
+    ~FindHandleGuard() {
+      if (handle != INVALID_HANDLE_VALUE)
+        FindClose(handle);
+    }
+  };
+
+  hFind = FindFirstStreamW(encPath, FindStreamInfoStandard, &findData, 0);
 
   if (hFind == INVALID_HANDLE_VALUE) {
     error = GetLastError();
+    if (error == ERROR_HANDLE_EOF || error == ERROR_INVALID_FUNCTION ||
+        error == ERROR_INVALID_PARAMETER || error == ERROR_NOT_SUPPORTED) {
+      DbgPrint(L"\tFindStreams return 0 entries in %s (err=%u)\n\n", FileName,
+               error);
+      return STATUS_SUCCESS;
+    }
     DbgPrint(L"\tinvalid file handle. Error is %u\n\n", error);
     return ToNtStatus(error);
   }
 
-  DbgPrint(L"found stream %s\n", findData.cStreamName);
+  FindHandleGuard hFindGuard(hFind);
 
-  encrypted_name = findData.cStreamName;
-  if (!convert_find_stream_data(GetContext(), FileName, filePath, findData)) {
-    error = GetLastError();
-    DbgPrint(L"\tconvert_find_stream_data returned false. Error is %u\n\n",
-             error);
-    if (error == 0)
-      error = ERROR_ACCESS_DENIED;
-    FindClose(hFind);
-    return ToNtStatus(error);
-  }
-  DbgPrint(L"Stream %s size = %lld\n", findData.cStreamName,
-           findData.StreamSize.QuadPart);
-  if (FillFindStreamData)
-    bFillOk = FillFindStreamData(&findData, FindStreamsContext);
-  if (StoreStreamName && pmap) {
-    StoreStreamName(&findData, encrypted_name.c_str(), pmap);
-  }
-  count++;
-
-  while (bFillOk && FindNextStreamW(hFind, &findData) != 0) {
+  do {
     DbgPrint(L"found stream %s\n", findData.cStreamName);
     encrypted_name = findData.cStreamName;
-    if (!convert_find_stream_data(GetContext(), FileName, filePath, findData)) {
+    SetLastError(0);
+    if (!convert_find_stream_data(con, FileName, encPath, findData)) {
       error = GetLastError();
-      DbgPrint(
-          L"\tconvert_find_stream_data returned false (loop). Error is %u\n\n",
-          error);
-      if (error == 0)
-        error = ERROR_ACCESS_DENIED;
-      FindClose(hFind);
-      return ToNtStatus(error);
+      DbgPrint(L"\tskipping unconvertible stream %s (err=%u)\n",
+               encrypted_name.c_str(), error);
+      continue;
     }
     DbgPrint(L"Stream %s size = %lld\n", findData.cStreamName,
              findData.StreamSize.QuadPart);
-    if (FillFindStreamData && FindStreamsContext)
-      bFillOk = FillFindStreamData(&findData, FindStreamsContext);
-    if (!bFillOk)
-        break;
+    if (sink && *sink)
+      bFillOk = (*sink)(findData) ? TRUE : FALSE;
+    if (!bFillOk) {
+      return STATUS_BUFFER_OVERFLOW;
+    }
     if (StoreStreamName && pmap) {
       StoreStreamName(&findData, encrypted_name.c_str(), pmap);
     }
     count++;
-  }
+  } while (FindNextStreamW(hFind, &findData) != 0);
 
   error = GetLastError();
-  FindClose(hFind);
 
   if (error != ERROR_HANDLE_EOF) {
     DbgPrint(L"\tFindNextStreamW error. Error is %u\n\n", error);
-    return bFillOk ? ToNtStatus(error) : STATUS_BUFFER_OVERFLOW;
+    return ToNtStatus(error);
   }
 
   DbgPrint(L"\tFindStreams return %d entries in %s\n\n", count, FileName);
 
-  return bFillOk ? STATUS_SUCCESS : STATUS_BUFFER_OVERFLOW;
+  return STATUS_SUCCESS;
 }
 
 NTSTATUS DOKAN_CALLBACK CryptFindStreams(LPCWSTR FileName,
                                          PFillFindStreamData FillFindStreamData,
                                          PVOID FindStreamsContext,
                                          PDOKAN_FILE_INFO DokanFileInfo) {
-
-  return CryptFindStreamsInternal(FileName, FillFindStreamData, FindStreamsContext, DokanFileInfo,
-                                  NULL, NULL);
+  CryptStreamSink sink = [&](const WIN32_FIND_STREAM_DATA &data) -> bool {
+    WIN32_FIND_STREAM_DATA copy = data;
+    return FillFindStreamData(&copy, FindStreamsContext) != FALSE;
+  };
+  return CryptEnumStreams(GetContext(), FileName,
+                          FillFindStreamData ? &sink : nullptr, NULL, NULL);
 }
 
 static NTSTATUS DOKAN_CALLBACK CryptMounted(LPCWSTR MountPoint, PDOKAN_FILE_INFO DokanFileInfo) {
@@ -2565,11 +2575,7 @@ wstring transform_path(const wchar_t* path, wstring& mes)
         return tdata->mountpoint + storage;
     } else {
         auto p = path + tdata->mountpoint.length();
-        DOKAN_FILE_INFO dfi = {};
-        DOKAN_OPTIONS opts = {};
-        dfi.DokanOptions = &opts;
-        dfi.DokanOptions->GlobalContext = reinterpret_cast<LONG64>(&tdata->con);
-        FileNameEnc enc(&dfi, p, nullptr, false);      
+        FileNameEnc enc(&tdata->con, p, nullptr, false);
         auto pconv = static_cast<LPCWSTR>(enc);
         if (!pconv) {
             mes = LocUtils::GetStringFromResources(IDS_FAILED_ENCRYPT_PATH);
@@ -2668,19 +2674,7 @@ BOOL list_files(const WCHAR *path, list<FindDataPair> &findDatas,
 
   CryptContext *con = &tdata->con;
 
-  DOKAN_FILE_INFO DokanFileInfo;
-  DOKAN_OPTIONS DokanOptions;
-
-  memset(&DokanFileInfo, 0, sizeof(DokanFileInfo));
-  memset(&DokanOptions, 0, sizeof(DokanOptions));
-
-  DokanOptions.GlobalContext = (ULONG_PTR)con;
-
-  DokanFileInfo.DokanOptions = &DokanOptions;
-
-  DokanFileInfo.DokanOptions->GlobalContext = (ULONG_PTR)con;
-
-  FileNameEnc filePath(&DokanFileInfo, find_path.c_str());
+  FileNameEnc filePath(con, find_path.c_str());
 
   if (PathIsDirectory(filePath)) {
 

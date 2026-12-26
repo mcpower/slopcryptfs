@@ -31,8 +31,6 @@ THE SOFTWARE.
 #include "util/util.h"
 #include "util/fileutil.h"
 #include "filename/cryptfilename.h"
-#include "dokan/dokan.h"
-#include "cryptdokan.h"
 #include "cryptdokanpriv.h"
 
 // Due to a bug in the Dokany driver (as of Dokany 1.03), if we set FILE_NAMED_STREAMS in
@@ -70,20 +68,20 @@ void FileNameEnc::AssignPlainPath(LPCWSTR plain_path) {
 		m_plain_path.c_str());
 }
 
-FileNameEnc::FileNameEnc(PDOKAN_FILE_INFO DokanFileInfo, const WCHAR *fname,
+FileNameEnc::FileNameEnc(CryptContext *con, const WCHAR *fname,
 	string *actual_encrypted,
 	bool forceCaseCacheNotFound) : m_KeyDecryptor(
-		GetContext()->GetConfig()->m_PlaintextNames ? nullptr :
-		&GetContext()->GetConfig()->m_keybuf_manager, 
+		con->GetConfig()->m_PlaintextNames ? nullptr :
+		&con->GetConfig()->m_keybuf_manager, 
 		true) {
-	m_dokan_file_info = DokanFileInfo;
-	m_con = GetContext();
+	m_con = con;
 	AssignPlainPath(fname);
 	m_actual_encrypted = actual_encrypted;
 	m_tried = false;
 	m_failed = false;
 	m_file_existed = false;
 	m_force_case_cache_notfound = forceCaseCacheNotFound;
+	m_last_error = 0;
 }
 
 FileNameEnc::~FileNameEnc() 
@@ -101,23 +99,41 @@ const WCHAR *FileNameEnc::Convert()
 		m_tried = true;
 
 		try {
+			SetLastError(0);
 			if (m_con->GetConfig()->m_reverse) {
+				auto normalize_reverse_error = []() {
+					DWORD err = GetLastError();
+					if (err == ERROR_INVALID_DATA) {
+						SetLastError(ERROR_INVALID_NAME);
+					} else if (err == ERROR_NO_MORE_FILES) {
+						SetLastError(ERROR_FILE_NOT_FOUND);
+					}
+				};
 				if (rt_is_config_file(m_con, m_plain_path.c_str())) {
 					m_enc_path = m_con->GetConfig()->m_basedir + L"\\";
 					m_enc_path += REVERSE_CONFIG_NAME;
 				} else if (rt_is_virtual_file(m_con, m_plain_path.c_str())) {
 					wstring dirpath;
-					if (!get_file_directory(m_plain_path.c_str(), dirpath))
+					if (!get_file_directory(m_plain_path.c_str(), dirpath)) {
+						SetLastError(ERROR_PATH_NOT_FOUND);
 						throw(L"virtual reverse get_file_directory failed: " + m_plain_path);
-					if (!decrypt_path(m_con, &dirpath[0], m_enc_path))
+					}
+					SetLastError(0);
+					if (!decrypt_path(m_con, &dirpath[0], m_enc_path)) {
+						normalize_reverse_error();
 						throw(L"virtual reverse decrypt_path failed: " + dirpath);
+					}
 					m_enc_path += L"\\";
 					wstring filename;
-					if (!get_bare_filename(m_plain_path.c_str(), filename))
+					if (!get_bare_filename(m_plain_path.c_str(), filename)) {
+						SetLastError(ERROR_INVALID_NAME);
 						throw(L"virtual reverse get_bare_filename failed: " + m_plain_path);
+					}
 					m_enc_path += filename;
 				} else {
+					SetLastError(0);
 					if (!decrypt_path(m_con, m_plain_path.c_str(), m_enc_path)) {
+						normalize_reverse_error();
 						throw(L"reverse decrypt path failed " + m_plain_path);
 					}
 				}
@@ -140,46 +156,62 @@ const WCHAR *FileNameEnc::Convert()
 					wstring file_without_stream;
 					bool have_stream =
 						get_file_stream(plain_path, &file_without_stream, &stream);
-					if (have_stream) {
+					// When m_force_case_cache_notfound is set (e.g. a rename
+					// target), preserve the caller's requested stream casing
+					// rather than canonicalizing against an existing ADS.
+					if (have_stream && !m_force_case_cache_notfound) {
 						unordered_map<wstring, wstring> streams_map;
 						wstring stream_without_type;
 						wstring type;
 
 						if (!remove_stream_type(stream.c_str(), stream_without_type,
 							type)) {
+							SetLastError(ERROR_INVALID_NAME);
 							throw(L"remove stream type failed: " + stream);
 						}
 
-						if (CryptFindStreamsInternal(
-							file_without_stream.c_str(), NULL, NULL, m_dokan_file_info,
+						if (CryptEnumStreams(
+							m_con, file_without_stream.c_str(), nullptr,
 							CryptCaseStreamsCallback, &streams_map) == 0) {
 
 							wstring uc_stream;
 
-							if (!touppercase(stream_without_type.c_str(), uc_stream))
+							if (!touppercase(stream_without_type.c_str(), uc_stream)) {
+								SetLastError(ERROR_NOT_ENOUGH_MEMORY);
 								throw(L"touppercase failed: " + stream_without_type);
+							}
 
 							auto it = streams_map.find(uc_stream);
 
 							if (it != streams_map.end()) {
 								m_correct_case_path = file_without_stream + it->second + type;
 								plain_path = m_correct_case_path.c_str();
-								DbgPrint(L"stream found %s -> %s\n", m_plain_path, plain_path);
+								DbgPrint(L"stream found %s -> %s\n", m_plain_path.c_str(), plain_path);
 							} else {
-								DbgPrint(L"stream not found %s -> %s\n", m_plain_path,
+								DbgPrint(L"stream not found %s -> %s\n", m_plain_path.c_str(),
 									plain_path);
 							}
 						}
 					}
 				}
+				// Clear any stale error (such as ERROR_HANDLE_EOF from CryptEnumStreams)
+				// before encrypt_path so user-mode validation failures do not leak it.
+				SetLastError(0);
 				if (!encrypt_path(m_con, plain_path, m_enc_path, m_actual_encrypted)) {
 					throw(L"encrypt path failed " + wstring(plain_path) + L" m_enc_path = " + m_enc_path);
 				}
 			}
 		} catch (const wstring& mes) {
+			DWORD err = GetLastError();
+			m_last_error = (err != 0) ? err : ERROR_INVALID_NAME;
 			DbgPrint(L"\t%s\n", mes.c_str());
 			m_failed = true;
+		} catch (const std::bad_alloc&) {
+			m_last_error = ERROR_NOT_ENOUGH_MEMORY;
+			m_failed = true;
 		} catch (...) {
+			DWORD err = GetLastError();
+			m_last_error = (err != 0) ? err : ERROR_INVALID_NAME;
 			m_failed = true;
 		}
 	}
@@ -190,6 +222,7 @@ const WCHAR *FileNameEnc::Convert()
 		DbgPrint(L"\tconverted filename %s => %s\n", m_plain_path.c_str(), rs);
 	} else {
 		DbgPrint(L"\terror converting filename %s\n", m_plain_path.c_str());
+		SetLastError(m_last_error != 0 ? m_last_error : ERROR_INVALID_NAME);
 	}
 
 	return rs;
