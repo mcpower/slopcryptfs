@@ -115,18 +115,6 @@ private:
 		}
 	}
 
-	void ReLock(bool exclusive)
-	{
-		Unlock();		
-		m_bExclusiveLock = exclusive;
-		Lock();
-	}
-
-	void ReLock()
-	{
-		ReLock(m_bExclusiveLock);
-	}
-
 public:
 
 

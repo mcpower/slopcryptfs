@@ -172,7 +172,7 @@ BOOL CryptFileForward::Read(unsigned char *buf, DWORD buflen, LPDWORD pNread, LO
 
 	*pNread = 0;
 
-	if (buflen == 0) {
+	if (buflen == 0 || m_is_empty) {
 		return TRUE;
 	}
 
@@ -219,8 +219,6 @@ BOOL CryptFileForward::Read(unsigned char *buf, DWORD buflen, LPDWORD pNread, LO
 		}
 
 		while (bytesleft > 0) {
-
-			ReLock(); // for fairness
 
 			LONGLONG blockno = offset / PLAIN_BS;
 			int blockoff = (int)(offset % PLAIN_BS);
