@@ -64,7 +64,7 @@ public:
 
 	void GetKeys(); 
 
-	virtual BOOL Associate(CryptContext *con, HANDLE hfile, LPCWSTR inputPath, bool bForWrite) = 0;
+	virtual BOOL Associate(CryptContext *con, HANDLE hfile, LPCWSTR inputPath, bool bForWrite, const shared_ptr<CryptOpenFile>& cachedOpenFile = nullptr) = 0;
 
 
 	virtual BOOL Read(unsigned char *buf, DWORD buflen, LPDWORD pNread, LONGLONG offset) = 0;
@@ -118,7 +118,7 @@ private:
 public:
 
 
-	virtual BOOL Associate(CryptContext *con, HANDLE hfile, LPCWSTR inputPath, bool /* unused */);
+	virtual BOOL Associate(CryptContext *con, HANDLE hfile, LPCWSTR inputPath, bool bForWrite, const shared_ptr<CryptOpenFile>& cachedOpenFile = nullptr);
 
 	virtual BOOL Read(unsigned char *buf, DWORD buflen, LPDWORD pNread, LONGLONG offset);
 
@@ -153,7 +153,7 @@ private:
 public:
 
 
-	virtual BOOL Associate(CryptContext *con, HANDLE hfile, LPCWSTR inputPath, bool bForWrite);
+	virtual BOOL Associate(CryptContext *con, HANDLE hfile, LPCWSTR inputPath, bool bForWrite, const shared_ptr<CryptOpenFile>& cachedOpenFile = nullptr);
 
 	virtual BOOL Read(unsigned char *buf, DWORD buflen, LPDWORD pNread, LONGLONG offset);
 

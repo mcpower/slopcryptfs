@@ -86,12 +86,14 @@ CryptFileForward::~CryptFileForward()
 }
 
 BOOL
-CryptFileForward::Associate(CryptContext *con, HANDLE hfile, LPCWSTR inputPath, bool bForWrite)
+CryptFileForward::Associate(CryptContext *con, HANDLE hfile, LPCWSTR inputPath, bool bForWrite, const shared_ptr<CryptOpenFile>& cachedOpenFile)
 {
-	m_openfile = con->m_openfiles.GetOpenFile(inputPath);
+	m_openfile = cachedOpenFile ? cachedOpenFile : con->m_openfiles.GetOpenFile(hfile, inputPath);
 
 	if (!m_openfile) {
-		assert(false);
+		// GetOpenFile() intentionally fails closed (returns nullptr) if a file
+		// ID/stream query fails on an ID-capable volume.
+		DbgPrint(L"ASSOCIATE: failed to obtain CryptOpenFile lock\n");
 		return FALSE;
 	}
 
@@ -790,7 +792,7 @@ CryptFileReverse::~CryptFileReverse()
 }
 
 
-BOOL CryptFileReverse::Associate(CryptContext *con, HANDLE hfile, LPCWSTR inputPath, bool /* unused*/)
+BOOL CryptFileReverse::Associate(CryptContext *con, HANDLE hfile, LPCWSTR inputPath, bool /* unused*/, const shared_ptr<CryptOpenFile>& /* unused */)
 {
 	m_handle = hfile;
 
