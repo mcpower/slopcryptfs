@@ -29,7 +29,7 @@ THE SOFTWARE.
 #include <ntstatus.h>
 #define WIN32_NO_STATUS
 
-#include "dokan/dokan.h"
+#include <windows.h>
 #include "cryptdokan.h"
 #include "cryptdokanpriv.h"
 #include "context/cryptcontext.h"
@@ -52,15 +52,20 @@ MountPointManager::~MountPointManager()
 // MountPointManager becomes owner of tdata
 bool MountPointManager::add(const wchar_t *mountpoint, CryptThreadData* tdata) 
 {
-	bool res = true;
+	bool ok = true;
 	try {
-		auto res = m_tdatas.emplace(mountpoint, tdata);
-		_ASSERT(res.second);  // that it wasn't already there
+		wstring key = NormalizeWinFspMountPoint(mountpoint);
+		auto emplaceRes = m_tdatas.emplace(key, tdata);
+		_ASSERT(emplaceRes.second);  // that it wasn't already there
+		if (!emplaceRes.second) {
+			delete tdata;
+			ok = false;
+		}
 	} catch (...) {
 		delete tdata;
-		res = false;
+		ok = false;
 	}
-	return res;
+	return ok;
 }
 
 CryptThreadData *MountPointManager::get(const wchar_t *mountpoint) 
@@ -86,8 +91,9 @@ bool MountPointManager::destroy(const wchar_t *mountpoint)
 	bool result = true;
 	auto it = m_tdatas.find(mpstr);
 	if (it != m_tdatas.end()) {
-		delete it->second;
+		CryptThreadData *td = it->second;
 		m_tdatas.erase(it);
+		delete td;
 	} else {
 		result = false;
 	}
@@ -96,7 +102,6 @@ bool MountPointManager::destroy(const wchar_t *mountpoint)
 
 BOOL MountPointManager::wait_and_destroy(const WCHAR* mountpoint) 
 {
-
 	wstring mpstr;
 
 	if (!find(mountpoint, mpstr)) {
@@ -108,92 +113,109 @@ BOOL MountPointManager::wait_and_destroy(const WCHAR* mountpoint)
 		return FALSE;
 	}
 
-	BOOL result = TRUE;
-	
-	DWORD wait_timeout = UNMOUNT_TIMEOUT;
-	DWORD status = WaitForSingleObject(it->second->hThread,
-		wait_timeout);
-
-	if (status == WAIT_OBJECT_0) {
-		result = destroy(mountpoint);
-	} else {
-		result = FALSE;
+	CryptThreadData *td = it->second;
+	if (!td->BeginStopDispatcherAsync()) {
+		// Fallback to synchronous teardown if event/thread creation fails.
+		td->StopDispatcherOnce();
+		return destroy(mpstr.c_str()) ? TRUE : FALSE;
 	}
-	
-
-	return result;
+	if (td->stopDoneEvent != nullptr) {
+		DWORD status = WaitForSingleObject(td->stopDoneEvent, UNMOUNT_TIMEOUT);
+		if (status != WAIT_OBJECT_0) {
+			if (status == WAIT_TIMEOUT) {
+				SetLastError(ERROR_TIMEOUT);
+			}
+			// Keep td alive in m_tdatas so the background StopDispatcherOnce
+			// thread cannot hit UAF and a retry can clean up once it unblocks.
+			return FALSE;
+		}
+	}
+	return destroy(mpstr.c_str()) ? TRUE : FALSE;
 }
 
 
 bool MountPointManager::unmount_all(bool wait)
 {
+	vector<wstring> mps;
+	mps.reserve(m_tdatas.size());
 	for (auto it = m_tdatas.begin(); it != m_tdatas.end(); ++it) {
+		mps.push_back(it->first);
+	}
+	for (const auto& mp : mps) {
 		wstring wmes;
-		if (!unmount_crypt_fs(it->first.c_str(), false, wmes)) {
+		if (!unmount_crypt_fs(mp.c_str(), false, wmes)) {
 			return false;
 		}
 	}
 	bool result = true;
 	if (wait) {
-		result = this->wait_all_and_destroy();
+		result = this->wait_all_and_destroy() != FALSE;
 	}
 	return result;
 }
 
-BOOL MountPointManager::wait_multiple_and_destroy(int count, HANDLE handles[], wstring mountpoints[])
-{
-
-	const DWORD timeout = UNMOUNT_TIMEOUT;
-
-	DWORD status = WaitForMultipleObjects(count, handles, TRUE, timeout);
-
-	DWORD first = WAIT_OBJECT_0;
-	DWORD last = WAIT_OBJECT_0 + (count - 1);
-
-	if (status >= first && status <= last) {
-		for (int i = 0; i < count; i++) {
-			destroy(mountpoints[i].c_str());
-		}
-		return TRUE;
-	} else {
-		return FALSE;
-	}
-}
-
 BOOL MountPointManager::wait_all_and_destroy() {
+	vector<wstring> mps;
+	mps.reserve(m_tdatas.size());
+	for (const auto& it : m_tdatas) {
+		mps.push_back(it.first);
+	}
 
-	HANDLE handles[MAXIMUM_WAIT_OBJECTS];
-	wstring mountpoints[MAXIMUM_WAIT_OBJECTS];
-
-	int count = 0;
-	for (auto &it : m_tdatas) {
-		mountpoints[count] = it.first;
-		handles[count++] = it.second->hThread;
-		if (count == MAXIMUM_WAIT_OBJECTS) {
-			if (!wait_multiple_and_destroy(count, handles, mountpoints))
-				return FALSE;
-			count = 0;
+	// Start dispatcher shutdown concurrently across all mounts so they share
+	// one UNMOUNT_TIMEOUT budget rather than serializing timeouts.
+	for (const auto& mp : mps) {
+		auto it = m_tdatas.find(mp);
+		if (it != m_tdatas.end()) {
+			it->second->BeginStopDispatcherAsync();
 		}
 	}
 
-	if (count)
-		return wait_multiple_and_destroy(count, handles, mountpoints);
-	else
-		return TRUE;
-
+	const ULONGLONG deadline = GetTickCount64() + UNMOUNT_TIMEOUT;
+	BOOL allOk = TRUE;
+	for (const auto& mp : mps) {
+		auto it = m_tdatas.find(mp);
+		if (it == m_tdatas.end()) {
+			continue;
+		}
+		CryptThreadData *td = it->second;
+		if (td->stopDoneEvent != nullptr) {
+			const ULONGLONG now = GetTickCount64();
+			const DWORD remaining = (now < deadline)
+				? static_cast<DWORD>(deadline - now)
+				: 0;
+			DWORD status = WaitForSingleObject(td->stopDoneEvent, remaining);
+			if (status != WAIT_OBJECT_0) {
+				if (status == WAIT_TIMEOUT) {
+					SetLastError(ERROR_TIMEOUT);
+				}
+				allOk = FALSE;
+				continue;
+			}
+		} else if (td->dispatcherStarted) {
+			td->StopDispatcherOnce();
+		}
+		if (!destroy(mp.c_str())) {
+			allOk = FALSE;
+		}
+	}
+	return allOk;
 }
 
 bool MountPointManager::find(const WCHAR * mountpoint, wstring & mpstr) const
 {
-	auto it = m_tdatas.find(mountpoint); 
+	if (!mountpoint || mountpoint[0] == L'\0') {
+		return false;
+	}
+	wstring norm = NormalizeWinFspMountPoint(mountpoint);
+	auto it = m_tdatas.find(norm); 
 	if (it != m_tdatas.end()) {
 		mpstr = it->first;
 		return true;
 	}
 	
-	for (auto it = m_tdatas.begin(); it != m_tdatas.end(); ++it) {
-		if (!lstrcmpi(it->first.c_str(), mountpoint)) {
-			mpstr = it->first;
+	for (auto scan = m_tdatas.begin(); scan != m_tdatas.end(); ++scan) {
+		if (!lstrcmpi(scan->first.c_str(), norm.c_str())) {
+			mpstr = scan->first;
 			return true;
 		}
 	}
@@ -252,7 +274,11 @@ int MountPointManager::get_open_handle_count(const wchar_t *mountpoint)
 			count += static_cast<int>(td.second->con.m_open_handles.size());
 		}
 	} else {
-		auto it = m_tdatas.find(mountpoint);
+		wstring mpstr;
+		if (!find(mountpoint, mpstr)) {
+			return -1;
+		}
+		auto it = m_tdatas.find(mpstr);
 		if (it == m_tdatas.end()) {
 			return -1;
 		}

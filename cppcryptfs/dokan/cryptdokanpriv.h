@@ -53,6 +53,8 @@ int WINAPI
 CryptCaseStreamsCallback(PWIN32_FIND_STREAM_DATA pfdata, LPCWSTR encrypted_name,
 	std::unordered_map<std::wstring, std::wstring> *pmap);
 
+std::wstring NormalizeWinFspMountPoint(const WCHAR *mountpoint);
+
 #define UNMOUNT_TIMEOUT 30000
 #define MOUNT_TIMEOUT 30000
 #define FAST_MOUNTING_WAIT 20

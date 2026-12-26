@@ -26,27 +26,46 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 */
-#include "dokan/dokan.h"
+#include <winfsp/winfsp.h>
 #include "context/cryptcontext.h"
 #include "cryptdokanpriv.h"
 
+struct CryptMountOptions;
+
 class CryptThreadData {
 public:
-	DOKAN_OPERATIONS operations;
-	DOKAN_OPTIONS options;
+	FSP_FILE_SYSTEM *FileSystem;
 	CryptContext con;
 	wstring mountpoint;
-	HANDLE hThread;   
+	wstring recreateMountDirPath;
+	vector<BYTE> recreateMountDirDaclSd;
+	FILETIME recreateMountDirTimes[3];
+	DWORD recreateMountDirAttrs;
+	HANDLE stopDoneEvent;
+	bool dispatcherStarted;
+	bool stopInProgress;
+	bool recreateMountDirOnUnmount;
+	bool haveRecreateMountDirTimes;
+
 	// disallow copying
 	CryptThreadData(CryptThreadData const&) = delete;
 	void operator=(CryptThreadData const&) = delete;
-	CryptThreadData() {
-		memset(&operations, 0, sizeof(operations));
-		memset(&options, 0, sizeof(options));
-		hThread = NULL;
-	}
+	CryptThreadData()
+		: FileSystem(nullptr),
+		  recreateMountDirTimes{},
+		  recreateMountDirAttrs(INVALID_FILE_ATTRIBUTES),
+		  stopDoneEvent(nullptr),
+		  dispatcherStarted(false),
+		  stopInProgress(false),
+		  recreateMountDirOnUnmount(false),
+		  haveRecreateMountDirTimes(false) {}
+
+	void StopDispatcherOnce();
+	bool BeginStopDispatcherAsync();
 private:
 	friend class MountPointManager; // only MountPointManager can delete
+	friend int mount_crypt_fs(const WCHAR* mountpoint, const WCHAR *path,
+		const WCHAR *config_path, const WCHAR *password,
+		wstring &mes, bool reverse, bool readonly, const CryptMountOptions& opts);
 	virtual ~CryptThreadData();
 };
-

@@ -53,7 +53,6 @@ public:
 	
 private:
 	bool destroy(const wchar_t *mountpoint);
-	BOOL wait_multiple_and_destroy(int count, HANDLE handles[], wstring mountpoints[]);
 	bool unmount_all(bool wait);
 	BOOL wait_and_destroy(const WCHAR* mountpoint);
 	BOOL wait_all_and_destroy();
