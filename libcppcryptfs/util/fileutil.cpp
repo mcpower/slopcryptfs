@@ -310,9 +310,30 @@ static bool is_interesting_name(BOOL isRoot, const WIN32_FIND_DATAW& fdata, Cryp
 }
 
 #ifdef _WIN32
+struct CaseCacheEnumGuard {
+	CaseCache *cache;
+	ULONGLONG token;
+	CaseCacheEnumGuard(CaseCache *c, ULONGLONG t) : cache(c), token(t) {}
+	CaseCacheEnumGuard(const CaseCacheEnumGuard&) = delete;
+	CaseCacheEnumGuard& operator=(const CaseCacheEnumGuard&) = delete;
+	~CaseCacheEnumGuard() {
+		if (cache && token != 0) {
+			cache->cancel_enum(token);
+		}
+	}
+	ULONGLONG release() {
+		ULONGLONG t = token;
+		token = 0;
+		return t;
+	}
+};
+
 DWORD
-find_files(CryptContext *con, const WCHAR *pt_path, const WCHAR *path, PCryptFillFindData fillData, void * dokan_cb, void * dokan_ctx)
+find_files(CryptContext *con, const WCHAR *pt_path, const WCHAR *path, PCryptFillFindData fillData, void * dokan_cb, void * dokan_ctx, bool *pCaseCacheStored)
 {
+	if (pCaseCacheStored)
+		*pCaseCacheStored = false;
+
 	DWORD ret = 0;
 	HANDLE hfind = INVALID_HANDLE_VALUE;
 
@@ -323,6 +344,10 @@ find_files(CryptContext *con, const WCHAR *pt_path, const WCHAR *path, PCryptFil
 	KeyDecryptor kdc(plaintext_names ? nullptr : &con->GetConfig()->m_keybuf_manager);
 
 	list<wstring> files; // used only if case-insensitive
+
+	CaseCacheEnumGuard enum_guard(
+		con->IsCaseInsensitive() ? &con->m_case_cache : nullptr,
+		con->IsCaseInsensitive() ? con->m_case_cache.begin_enum(pt_path) : 0);
 
 	try {
 
@@ -416,8 +441,20 @@ find_files(CryptContext *con, const WCHAR *pt_path, const WCHAR *path, PCryptFil
 	if (hfind != INVALID_HANDLE_VALUE)
 		FindClose(hfind);
 
-	if (ret == 0 && con->IsCaseInsensitive())
-		con->m_case_cache.store(pt_path, files);
+	if (ret == 0 && con->IsCaseInsensitive()) {
+		ULONGLONG enum_token = enum_guard.release();
+		bool stored = con->m_case_cache.store_if_unchanged(pt_path, files, enum_token);
+		if (pCaseCacheStored)
+			*pCaseCacheStored = stored;
+	} else {
+		ULONGLONG enum_token = enum_guard.release();
+		if (enum_token != 0) {
+			con->m_case_cache.cancel_enum(enum_token);
+		}
+	}
+
+	if (ret != 0)
+		SetLastError(ret);
 
 	return ret;
 }

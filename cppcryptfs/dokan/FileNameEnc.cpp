@@ -126,24 +126,15 @@ const WCHAR *FileNameEnc::Convert()
 				LPCWSTR plain_path = m_plain_path.c_str();
 				int cache_status = CASE_CACHE_NOTUSED;
 				if (m_con->IsCaseInsensitive()) {
-					cache_status = m_con->m_case_cache.lookup(
+					cache_status = m_con->m_case_cache.lookup_or_load(
 						m_plain_path.c_str(), m_correct_case_path,
 						m_force_case_cache_notfound);
 					if (cache_status == CASE_CACHE_FOUND ||
 						cache_status == CASE_CACHE_NOT_FOUND) {
 						m_file_existed = cache_status == CASE_CACHE_FOUND;
 						plain_path = m_correct_case_path.c_str();
-					} else if (cache_status == CASE_CACHE_MISS) {
-						if (m_con->m_case_cache.load_dir(m_plain_path.c_str())) {
-							cache_status = m_con->m_case_cache.lookup(
-								m_plain_path.c_str(), m_correct_case_path,
-								m_force_case_cache_notfound);
-							if (cache_status == CASE_CACHE_FOUND ||
-								cache_status == CASE_CACHE_NOT_FOUND) {
-								m_file_existed = cache_status == CASE_CACHE_FOUND;
-								plain_path = m_correct_case_path.c_str();
-							}
-						}
+					} else {
+						m_correct_case_path = m_plain_path;
 					}
 					wstring stream;
 					wstring file_without_stream;

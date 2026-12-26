@@ -60,6 +60,11 @@ public:
 
 class CryptContext;
 
+struct CaseCacheActiveEnum {
+	wstring ucdir;
+	bool invalidated;
+};
+
 class CaseCache
 {
 private:
@@ -73,23 +78,42 @@ private:
 
 	long long m_lookups;
 	long long m_hits;
+	ULONGLONG m_next_enum_id;
+	unordered_map<ULONGLONG, CaseCacheActiveEnum> m_active_enums;
 
 public:
 	CryptContext *m_con;
 
 private:
+	struct LockGuard {
+		CaseCache *cache;
+		explicit LockGuard(CaseCache *c) : cache(c) { cache->lock(); }
+		~LockGuard() { cache->unlock(); }
+		LockGuard(LockGuard const&) = delete;
+		void operator=(LockGuard const&) = delete;
+	};
+
 	void lock();
 	void unlock();
 	void remove_node(unordered_map<wstring, CaseCacheNode *>::iterator it);
 	bool check_node_clean(CaseCacheNode *node);
 	void update_lru(CaseCacheNode *node);
+	void invalidate_dir_locked(const wstring& ucdir);
+	void invalidate_dir_and_parent_locked(const wstring& ucpath, const wstring *parent);
+	void invalidate_subtree_and_parent_locked(const wstring& ucpath, const wstring *parent);
+	bool store_locked(const wstring& key, LPCWSTR dirpath, const list<wstring>& files);
+	int lookup_or_load_impl(LPCWSTR path, wstring& result_path, bool force_not_found, int& remaining_retries);
 public:
 	void SetTTL(int nSecs) { m_ttl = (ULONGLONG)nSecs * 1000; };
 
+	ULONGLONG begin_enum(LPCWSTR dirpath);
+	void cancel_enum(ULONGLONG enum_token);
 	bool store(LPCWSTR dirpath, const list<wstring>& files);
+	bool store_if_unchanged(LPCWSTR dirpath, const list<wstring>& files, ULONGLONG enum_token);
 	bool store(LPCWSTR dirpath, LPCWSTR file);
 	bool store(LPCWSTR filepath);
 	int lookup(LPCWSTR path, wstring& result_path, bool force_not_found = false);
+	int lookup_or_load(LPCWSTR path, wstring& result_path, bool force_not_found = false);
 	bool remove(LPCWSTR path, LPCWSTR file);
 	bool remove(LPCWSTR path);
 	bool purge(LPCWSTR path);
