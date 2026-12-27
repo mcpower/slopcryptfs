@@ -9,6 +9,7 @@ This is an AI slop fork of cppcryptfs with the following features:
 - **Replace Dokany with [WinFsp](https://winfsp.dev/)**. Dokany was causing a bunch of issues, [some acknowledged](https://github.com/dokan-dev/dokany/blob/master/tests/fstest/CONFORMANCE_GAPS.md) and some not. Fixing those bugs was harder than just porting this project from Dokany to WinFsp.
   - Reverse mode is not (and will not be) supported for maintenance purposes.
   - Mount Manager / Recycle Bin isn't supported either.
+- **Drop-in replacement** for cppcryptfs. Settings are shared so you can switch between the two seamlessly.
 - Miscellaneous bugfixes Gemini Neon (High) somehow found just by me asking "any other race conditions?"
 
 The code itself is 100% slop:
