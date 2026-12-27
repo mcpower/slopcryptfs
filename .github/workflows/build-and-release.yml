@@ -65,21 +65,30 @@ jobs:
           "toolset=$toolset" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "spectre=$spectreFlag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
-      - name: Install WinFsp SDK
+      - name: Extract WinFsp SDK
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $url = "https://github.com/winfsp/winfsp/releases/download/$($env:WINFSP_TAG)/$($env:WINFSP_MSI)"
           $msi = Join-Path $env:RUNNER_TEMP $env:WINFSP_MSI
+          $extractDir = Join-Path $env:RUNNER_TEMP "winfsp-extract"
           Invoke-WebRequest -Uri $url -OutFile $msi
-          $proc = Start-Process -FilePath "msiexec.exe" -ArgumentList @("/i", "`"$msi`"", "/qn", "/norestart", "ADDLOCAL=Core,Developer") -Wait -PassThru
-          if ($proc.ExitCode -ne 0 -and $proc.ExitCode -ne 3010) {
-            throw "WinFsp MSI install failed with exit code $($proc.ExitCode)"
+          if (Test-Path $extractDir) {
+            Remove-Item -Recurse -Force $extractDir
           }
-          $inc = "C:\Program Files (x86)\WinFsp\inc\winfsp\winfsp.h"
-          $lib = "C:\Program Files (x86)\WinFsp\lib\winfsp-x64.lib"
+          $proc = Start-Process -FilePath "msiexec.exe" -ArgumentList "/a `"$msi`" /qn TARGETDIR=`"$extractDir`"" -Wait -PassThru
+          if ($proc.ExitCode -ne 0) {
+            throw "WinFsp MSI extraction failed with exit code $($proc.ExitCode)"
+          }
+          $sdkSrc = Join-Path $extractDir "DYNAMIC"
+          $sdkDst = "C:\Program Files (x86)\WinFsp"
+          New-Item -ItemType Directory -Force -Path $sdkDst | Out-Null
+          Copy-Item -Recurse -Force (Join-Path $sdkSrc "inc") (Join-Path $sdkDst "inc")
+          Copy-Item -Recurse -Force (Join-Path $sdkSrc "lib") (Join-Path $sdkDst "lib")
+          $inc = Join-Path $sdkDst "inc\winfsp\winfsp.h"
+          $lib = Join-Path $sdkDst "lib\winfsp-x64.lib"
           if (-not (Test-Path $inc) -or -not (Test-Path $lib)) {
-            throw "WinFsp SDK files missing after installation."
+            throw "WinFsp SDK files missing after extraction."
           }
 
       - name: Checkout RapidJSON
