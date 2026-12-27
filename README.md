@@ -20,8 +20,6 @@ I have used it myself with fewer issues than the Dokan implementation. This is p
 
 slopcryptfs requires [WinFsp 2.0+](https://winfsp.dev/) **instead of** Dokany. If, like me, you installed Dokany because of cppcryptfs, you can uninstall it after moving over to slopcryptfs.
 
-I haven't changed any branding so the executables are still branded as cppcryptfs.
-
 Original README below:
 
 cppcryptfs

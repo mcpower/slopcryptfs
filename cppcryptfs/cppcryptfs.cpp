@@ -247,7 +247,10 @@ BOOL CcppcryptfsApp::InitInstance()
 
 		// currently use "#32770" for the class (which is the class string for generic dialog boxes)
 
-		HWND hWnd = FindWindow(L"#32770", L"cppcryptfs");
+		HWND hWnd = FindWindow(L"#32770", L"slopcryptfs");
+		if (!hWnd) {
+			hWnd = FindWindow(L"#32770", L"cppcryptfs");
+		}
 
 		if (hWnd) {
 			if (have_args()) {
@@ -270,13 +273,13 @@ BOOL CcppcryptfsApp::InitInstance()
 								if (have_console)
 									wcout << mes << endl;
 								else
-									::MessageBox(NULL, mes.c_str(), L"cppcryptfs", MB_OK);
+									::MessageBox(NULL, mes.c_str(), L"slopcryptfs", MB_OK);
 							}
 						} else {
 							err_mes = wstring(result.c_str() + CMD_PIPE_RESPONSE_LENGTH);
 						}
 					} else {
-						err_mes = L"cppcryptfs: got a mal-formed response from running instance of cppcryptfs\n";
+						err_mes = L"slopcryptfs: got a mal-formed response from running instance of slopcryptfs\n";
 					}
 				}
 
@@ -284,7 +287,7 @@ BOOL CcppcryptfsApp::InitInstance()
 					if (have_console) {
 						wcerr << err_mes;
 					} else {
-						::MessageBox(NULL, err_mes.c_str(), L"cppcryptfs", MB_ICONERROR | MB_OK);
+						::MessageBox(NULL, err_mes.c_str(), L"slopcryptfs", MB_ICONERROR | MB_OK);
 					}
 				}
 
@@ -295,7 +298,7 @@ BOOL CcppcryptfsApp::InitInstance()
 				ShowWindow(hWnd, SW_SHOWNORMAL);
 			}
 		} else {
-			::MessageBox(NULL, LocUtils::GetStringFromResources(IDS_RUN_WINDOW_NOT_FOUND).c_str(), L"cppcryptfs", MB_OK | MB_ICONERROR);
+			::MessageBox(NULL, LocUtils::GetStringFromResources(IDS_RUN_WINDOW_NOT_FOUND).c_str(), L"slopcryptfs", MB_OK | MB_ICONERROR);
 		}
 		
 		return FALSE;
@@ -306,7 +309,7 @@ BOOL CcppcryptfsApp::InitInstance()
 			mes = LocUtils::GetStringFromResources(IDS_PROBLEM_DOKANY_VERSION);
 		}
 		if (mes.length()) {
-			::MessageBox(NULL, mes.c_str(), L"cppcryptfs", MB_OK | (dokVerCheck ? MB_ICONEXCLAMATION :  MB_ICONERROR));
+			::MessageBox(NULL, mes.c_str(), L"slopcryptfs", MB_OK | (dokVerCheck ? MB_ICONEXCLAMATION :  MB_ICONERROR));
 		}
 		if (!dokVerCheck) {
 			return FALSE;
@@ -356,7 +359,7 @@ BOOL CcppcryptfsApp::InitInstance()
 	// for FindResource to work correctly in MFC
 	AfxSetResourceHandle(GetModuleHandle(NULL));
 
-	CCryptPropertySheet dlg(L"cppcryptfs");
+	CCryptPropertySheet dlg(L"slopcryptfs");
 
 	CMountPropertyPage mount;
 
@@ -451,7 +454,7 @@ void CcppcryptfsApp::RecreateSystemTrayIcon()
 	// replaces it in the future.
 	m_system_tray_icon.reset(); 
 
-	m_system_tray_icon = make_shared<CMenuTrayIcon>(L"cppcryptfs", m_hIcon, IDR_PopUps, ID_IDR_SHOWCPPCRYPTFS);
+	m_system_tray_icon = make_shared<CMenuTrayIcon>(L"slopcryptfs", m_hIcon, IDR_PopUps, ID_IDR_SHOWCPPCRYPTFS);
 }
 
 BOOL CcppcryptfsApp::WriteProfileInt(LPCWSTR section, LPCWSTR entry, INT val)
@@ -485,7 +488,7 @@ BOOL CcppcryptfsApp::WriteProfileBinary(LPCWSTR section, LPCWSTR entry, LPBYTE p
 void CcppcryptfsApp::SendCmdArgsToSelf(HANDLE hPipe)
 {
 
-	HWND hWnd = ::FindWindow(L"#32770", L"cppcryptfs");
+	HWND hWnd = ::FindWindow(L"#32770", L"slopcryptfs");
 	if (!hWnd)
 		return;
 
