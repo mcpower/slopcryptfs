@@ -347,6 +347,13 @@ BOOL CcppcryptfsApp::InitInstance()
 	// TODO: You should modify this string to be something appropriate
 	// such as the name of your company or organization
 	SetRegistryKey(_T("cppcryptfs"));
+	// MFC combines RegistryKey + m_pszProfileName (which defaults to the .exe
+	// basename). Keep m_pszProfileName as "cppcryptfs" so slopcryptfs.exe
+	// shares HKCU\Software\cppcryptfs\cppcryptfs with upstream cppcryptfs.exe.
+	if (LPTSTR sharedProfile = _tcsdup(_T("cppcryptfs"))) {
+		free(const_cast<void*>(static_cast<const void*>(m_pszProfileName)));
+		m_pszProfileName = sharedProfile;
+	}
 
 	ScanResourcesForLanguages();
 	WORD wSavedID = LoadLanguageFromRegistry();
