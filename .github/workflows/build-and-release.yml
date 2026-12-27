@@ -1,0 +1,248 @@
+name: Build and Release
+
+on:
+  push:
+    branches:
+      - "**"
+    tags:
+      - "v*"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  WINFSP_TAG: v2.2
+  WINFSP_MSI: winfsp-2.2.26323.msi
+  OPENSSL_TAG: openssl-3.5.10
+  RAPIDJSON_COMMIT: 297637bc0a0f00dc504dbc1a47ebdaa577f8ae19
+
+jobs:
+  build:
+    name: Build Release x64
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Detect Visual Studio toolset and Spectre libraries
+        id: vs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -property installationPath
+          if (-not $vsPath) {
+            throw "Visual Studio installation not found."
+          }
+          $msbuild = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -find "MSBuild\**\Bin\MSBuild.exe" | Select-Object -First 1
+          $vcvars = Join-Path $vsPath "VC\Auxiliary\Build\vcvars64.bat"
+          if (-not (Test-Path $vcvars)) {
+            throw "vcvars64.bat not found at $vcvars"
+          }
+
+          if (Test-Path (Join-Path $vsPath "MSBuild\Microsoft\VC\v180\Platforms\x64\PlatformToolsets\v145")) {
+            $toolset = "v145"
+          } elseif (Test-Path (Join-Path $vsPath "MSBuild\Microsoft\VC\v170\Platforms\x64\PlatformToolsets\v143")) {
+            $toolset = "v143"
+          } else {
+            throw "No supported MSVC PlatformToolset (v145 or v143) found under $vsPath"
+          }
+
+          $spectreMfc = Get-ChildItem -Path (Join-Path $vsPath "VC\Tools\MSVC") -Filter "uafxcw.lib" -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match '\\spectre\\x64\\' } | Select-Object -First 1
+          $spectreFlag = if ($spectreMfc) { "Spectre" } else { "false" }
+
+          Write-Host "VS Path: $vsPath"
+          Write-Host "MSBuild: $msbuild"
+          Write-Host "PlatformToolset: $toolset"
+          Write-Host "SpectreMitigation: $spectreFlag"
+
+          "vs_path=$vsPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "msbuild=$msbuild" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "vcvars=$vcvars" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "toolset=$toolset" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "spectre=$spectreFlag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Install WinFsp SDK
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = "https://github.com/winfsp/winfsp/releases/download/$($env:WINFSP_TAG)/$($env:WINFSP_MSI)"
+          $msi = Join-Path $env:RUNNER_TEMP $env:WINFSP_MSI
+          Invoke-WebRequest -Uri $url -OutFile $msi
+          $proc = Start-Process -FilePath "msiexec.exe" -ArgumentList @("/i", "`"$msi`"", "/qn", "/norestart", "ADDLOCAL=Core,Developer") -Wait -PassThru
+          if ($proc.ExitCode -ne 0 -and $proc.ExitCode -ne 3010) {
+            throw "WinFsp MSI install failed with exit code $($proc.ExitCode)"
+          }
+          $inc = "C:\Program Files (x86)\WinFsp\inc\winfsp\winfsp.h"
+          $lib = "C:\Program Files (x86)\WinFsp\lib\winfsp-x64.lib"
+          if (-not (Test-Path $inc) -or -not (Test-Path $lib)) {
+            throw "WinFsp SDK files missing after installation."
+          }
+
+      - name: Checkout RapidJSON
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path "C:\git" | Out-Null
+          if (Test-Path "C:\git\rapidjson") {
+            Remove-Item -Recurse -Force "C:\git\rapidjson"
+          }
+          git init "C:\git\rapidjson"
+          git -C "C:\git\rapidjson" remote add origin "https://github.com/Tencent/rapidjson.git"
+          git -C "C:\git\rapidjson" fetch --depth 1 origin $env:RAPIDJSON_COMMIT
+          git -C "C:\git\rapidjson" checkout FETCH_HEAD
+
+      - name: Cache static OpenSSL (x64)
+        id: cache-openssl
+        uses: actions/cache@v4
+        with:
+          path: C:\git\openssl-amd64-static
+          key: openssl-${{ env.OPENSSL_TAG }}-x64-static-mt-${{ runner.os }}-${{ steps.vs.outputs.toolset }}
+
+      - name: Build static OpenSSL (x64 /MT)
+        if: steps.cache-openssl.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Test-Path "C:\Strawberry\perl\bin\perl.exe")) {
+            choco install strawberryperl -y --no-progress
+          }
+          if (-not (Test-Path "C:\Program Files\NASM\nasm.exe") -and -not (Get-Command nasm -ErrorAction SilentlyContinue)) {
+            choco install nasm -y --no-progress
+          }
+          $env:PATH = "C:\Strawberry\perl\bin;C:\Program Files\NASM;$env:PATH"
+          $perlOs = & perl -e 'print $^O'
+          if ($perlOs -ne "MSWin32") {
+            throw "Expected Strawberry Perl (MSWin32), got $perlOs"
+          }
+
+          $srcDir = "C:\src\openssl"
+          if (Test-Path $srcDir) {
+            Remove-Item -Recurse -Force $srcDir
+          }
+          New-Item -ItemType Directory -Force -Path "C:\src" | Out-Null
+          git clone --depth 1 --branch $env:OPENSSL_TAG "https://github.com/openssl/openssl.git" $srcDir
+
+          $vcvars = '${{ steps.vs.outputs.vcvars }}'
+          $buildBat = Join-Path $env:RUNNER_TEMP "build_openssl.bat"
+          $batLines = @(
+            '@echo off',
+            ('call "' + $vcvars + '" || exit /b 1'),
+            'cd /d C:\src\openssl || exit /b 1',
+            'perl Configure VC-WIN64A no-shared no-apps no-docs no-tests no-module --prefix=C:\git\openssl-amd64-static --openssldir=C:\git\openssl-amd64-static || exit /b 1',
+            'nmake build_libs || exit /b 1',
+            'nmake install_dev || exit /b 1'
+          )
+          [System.IO.File]::WriteAllLines($buildBat, $batLines, (New-Object System.Text.UTF8Encoding($false)))
+          cmd /c $buildBat
+          if ($LASTEXITCODE -ne 0) {
+            throw "OpenSSL static build failed with exit code $LASTEXITCODE"
+          }
+          if (-not (Test-Path "C:\git\openssl-amd64-static\lib\libcrypto.lib")) {
+            throw "libcrypto.lib not produced."
+          }
+
+      - name: Build slopcryptfs (Release x64)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $targetsPath = Join-Path $env:RUNNER_TEMP "ci_override.targets"
+          $wsPath = $env:GITHUB_WORKSPACE
+          $targetsXml = @"
+          <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+            <ItemDefinitionGroup>
+              <ClCompile>
+                <AdditionalIncludeDirectories>C:\git\rapidjson\include;C:\git\openssl-amd64-static\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+                <AdditionalOptions>/experimental:deterministic /wd5048 /pathmap:$wsPath=C:\src\slopcryptfs %(AdditionalOptions)</AdditionalOptions>
+              </ClCompile>
+              <Link>
+                <AdditionalOptions>/PDBALTPATH:%_PDB% %(AdditionalOptions)</AdditionalOptions>
+              </Link>
+            </ItemDefinitionGroup>
+          </Project>
+          "@
+          [System.IO.File]::WriteAllText($targetsPath, $targetsXml, (New-Object System.Text.UTF8Encoding($false)))
+
+          $msbuild = '${{ steps.vs.outputs.msbuild }}'
+          $toolset = '${{ steps.vs.outputs.toolset }}'
+          $spectre = '${{ steps.vs.outputs.spectre }}'
+
+          & $msbuild "cppcryptfs.sln" "/p:Configuration=Release" "/p:Platform=x64" "/p:PlatformToolset=$toolset" "/p:SpectreMitigation=$spectre" "/p:ForceImportBeforeCppTargets=$targetsPath" "/m" "/v:m"
+          if ($LASTEXITCODE -ne 0) {
+            throw "MSBuild failed with exit code $LASTEXITCODE"
+          }
+
+      - name: Package and verify binaries
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dist = Join-Path $env:GITHUB_WORKSPACE "dist"
+          New-Item -ItemType Directory -Force -Path $dist | Out-Null
+
+          $exe = Join-Path $env:GITHUB_WORKSPACE "x64\Release\slopcryptfs.exe"
+          $ctl = Join-Path $env:GITHUB_WORKSPACE "x64\Release\slopcryptfsctl.exe"
+          foreach ($f in @($exe, $ctl)) {
+            if (-not (Test-Path $f)) {
+              throw "Expected binary missing: $f"
+            }
+            $vi = (Get-Item $f).VersionInfo
+            Write-Host "$($vi.OriginalFilename) | Product=$($vi.ProductName) | Ver=$($vi.FileVersion)"
+            $bytes = [System.IO.File]::ReadAllBytes($f)
+            $ascii = [System.Text.Encoding]::ASCII.GetString($bytes)
+            $utf16 = [System.Text.Encoding]::Unicode.GetString($bytes)
+            if ($ascii -match '(?i)[A-Z]:\\Users\\' -or $utf16 -match '(?i)[A-Z]:\\Users\\') {
+              throw "Unexpected user profile path embedded in $f"
+            }
+            Copy-Item $f -Destination $dist
+          }
+
+          Compress-Archive -Path (Join-Path $dist "slopcryptfs.exe"), (Join-Path $dist "slopcryptfsctl.exe") -DestinationPath (Join-Path $dist "slopcryptfs-x64.zip") -Force
+
+          $hashes = Get-ChildItem -Path $dist -File | Sort-Object Name | ForEach-Object {
+            $h = (Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$h  $($_.Name)"
+          }
+          [System.IO.File]::WriteAllLines((Join-Path $dist "SHA256SUMS.txt"), $hashes, (New-Object System.Text.UTF8Encoding($false)))
+          Get-Content (Join-Path $dist "SHA256SUMS.txt")
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: slopcryptfs-x64
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Create Draft Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: slopcryptfs-x64
+          path: dist
+
+      - name: Create draft GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber dist/*
+          else
+            gh release create "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --draft \
+              --title "$TAG" \
+              --generate-notes \
+              dist/*
+          fi
