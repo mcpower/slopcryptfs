@@ -19,7 +19,11 @@ The code itself is 100% slop:
 
 I have used it myself with fewer issues than the Dokan implementation. This is provided with zero warranty.
 
-slopcryptfs requires [WinFsp 2.0+](https://winfsp.dev/) **instead of** Dokany. If, like me, you installed Dokany because of cppcryptfs, you can uninstall it after moving over to slopcryptfs.
+**Getting slopcryptfs**:
+- Install [WinFsp 2.0+](https://winfsp.dev/).
+  - If, like me, you installed Dokany because of cppcryptfs, you can uninstall it after moving over to slopcryptfs.
+- Download slopcryptfs.exe and optionally slopcryptfsctl.exe [from a recent release](https://github.com/mcpower/slopcryptfs/releases/latest).
+- Run slopcryptfs.exe!
 
 Original README below:
 
