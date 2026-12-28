@@ -39,6 +39,7 @@ THE SOFTWARE.
 
 #include "resource.h"		// main symbols
 
+#include <atomic>
 #include <unordered_map>
 #include <string>
 #include <memory>
@@ -97,6 +98,7 @@ public:
 	void SendCmdArgsToSelf(HANDLE hPipe);
 public:
 	CcppcryptfsApp();
+	std::atomic<HWND> m_hMainSheetWnd{ nullptr };
 	HICON m_hIcon = NULL;
 	DWORD m_mountedLetters = 0; // used for tracking mounted (by cpppcryptfs) drive letters
 	std::shared_ptr<CMenuTrayIcon> m_system_tray_icon;
@@ -118,3 +120,5 @@ public:
 };
 
 extern CcppcryptfsApp theApp;
+
+void SendPipeErrorResponse(HANDLE hPipe, LPCWSTR err);

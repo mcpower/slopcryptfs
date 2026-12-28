@@ -344,7 +344,7 @@ void CCreatePropertyPage::OnClickedSelect()
 {
 	// TODO: Add your control notification handler code here
 
-	CFolderDialog fdlg;
+	CFolderDialog fdlg(NULL, 0, GetParent());
 
 	if (fdlg.DoModal() == IDCANCEL)
 		return;

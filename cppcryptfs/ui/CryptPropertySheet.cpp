@@ -169,6 +169,8 @@ BOOL CCryptPropertySheet::OnInitDialog()
 		SetTimer(kSysTrayiTimerId, kSysTrayTimerInterval, nullptr);
 	}
 
+	theApp.m_hMainSheetWnd.store(m_hWnd, std::memory_order_release);
+
 	return bResult;
 }
 
@@ -242,7 +244,8 @@ void CCryptPropertySheet::OnIdrExitcppcryptfs()
 	// TODO: Add your command handler code here
 
 	if (CanClose()) {
-		
+		theApp.m_hMainSheetWnd.store(nullptr, std::memory_order_release);
+
 		int pageCount = GetPageCount();
 		for (int i = 0; i < pageCount; i++) {
 			CCryptPropertyPage *page = (CCryptPropertyPage*)GetPage(i);
@@ -277,7 +280,8 @@ BOOL CCryptPropertySheet::OnCopyData(CWnd* pWnd, COPYDATASTRUCT* pCopyDataStruct
 		DWORD client_process_id = 0;
 
 		if (!GetNamedPipeClientProcessId(hPipe, &client_process_id)) {
-			return FALSE;
+			CloseHandle(hPipe);
+			return TRUE;
 		}
 
 		bool denyOtherSessions = false;
@@ -291,12 +295,12 @@ BOOL CCryptPropertySheet::OnCopyData(CWnd* pWnd, COPYDATASTRUCT* pCopyDataStruct
 			DWORD theirSessionId;
 			if (!ProcessIdToSessionId(client_process_id, &theirSessionId)) {
 				CloseHandle(hPipe);
-				return FALSE;
+				return TRUE;
 			}
 
 			if (theirSessionId == 0 && denyServices) {			
 				CloseHandle(hPipe);
-				return FALSE;
+				return TRUE;
 			}
 
 			if (denyOtherSessions && theirSessionId != 0) {
@@ -311,42 +315,54 @@ BOOL CCryptPropertySheet::OnCopyData(CWnd* pWnd, COPYDATASTRUCT* pCopyDataStruct
 
 				if (!got_my_sessionid) {
 					CloseHandle(hPipe);
-					return FALSE;
+					return TRUE;
 				}
 
 
 				if (theirSessionId != mySessionId) {
 					CloseHandle(hPipe);
-					return FALSE;
+					return TRUE;
 				}
 			}
 		}
 
 		if (!ValidateNamedPipeConnection(client_process_id)) {
 			CloseHandle(hPipe);
-			return FALSE;
+			return TRUE;
 		}
 
 		CCryptPropertyPage *page = (CCryptPropertyPage*)GetPage(m_nMountPageIndex);
 
-		if (page) {
-			
-			LockZeroBuffer<WCHAR> cmdLine(CMD_PIPE_MAX_ARGS_LEN, false);
-			if (!cmdLine.IsLocked()) {
-				MessageBox(L"unable to lock command line buffer", AppDisplayName, MB_ICONERROR | MB_OK);
-				return FALSE;
-			}
-			if (auto args = ReadFromNamedPipe(hPipe, cmdLine.m_buf, cmdLine.m_len)) {
-				page->ProcessCommandLine(args, FALSE, hPipe);
-				return TRUE;
-			} else {
-				ConsoleErrMesPipe(L"unable to read command line", hPipe);
-				return FALSE;
-			}
-		} else {
-			ConsoleErrMesPipe(L"unable to get mount page", hPipe);
-			return FALSE;
+		LockZeroBuffer<WCHAR> cmdLine(CMD_PIPE_MAX_ARGS_LEN, false);
+		if (!cmdLine.IsLocked()) {
+			CloseHandle(hPipe);
+			return TRUE;
 		}
+		auto args = ReadFromNamedPipe(hPipe, cmdLine.m_buf, cmdLine.m_len);
+		if (!args) {
+			// ReadFromNamedPipe already closed hPipe on failure.
+			return TRUE;
+		}
+
+		// Check busy/closing state after ReadFromNamedPipe so the client's
+		// TransactNamedPipe write has been consumed and it is waiting to read
+		// our framed response (avoiding ERROR_BAD_PIPE / FlushFileBuffers hangs).
+		if (theApp.m_hMainSheetWnd.load(std::memory_order_acquire) != m_hWnd) {
+			SendPipeErrorResponse(hPipe, L"main window is closing.");
+			return TRUE;
+		}
+
+		if (!IsWindowEnabled()) {
+			SendPipeErrorResponse(hPipe, L"busy with an open dialog; close the dialog and try again.");
+			return TRUE;
+		}
+
+		if (page) {
+			page->ProcessCommandLine(args, FALSE, hPipe);
+		} else {
+			SendPipeErrorResponse(hPipe, L"unable to get mount page");
+		}
+		return TRUE;
 	} else {
 		return CPropertySheet::OnCopyData(pWnd, pCopyDataStruct);
 	}
@@ -456,6 +472,8 @@ void CCryptPropertySheet::OnTimer(UINT_PTR nIDEvent)
 
 void CCryptPropertySheet::OnDestroy()
 {
+	theApp.m_hMainSheetWnd.store(nullptr, std::memory_order_release);
+
 	CPropertySheet::OnDestroy();
 
 	// TODO: Add your message handler code here

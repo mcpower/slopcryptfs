@@ -698,7 +698,7 @@ void CMountPropertyPage::OnClickedSelect()
 {
 	// TODO: Add your control notification handler code here
 
-	CFolderDialog fdlg;
+	CFolderDialog fdlg(NULL, 0, GetParent());
 
 	fdlg.m_bi.ulFlags |= BIF_NONEWFOLDERBUTTON;
 
@@ -1776,7 +1776,7 @@ void CMountPropertyPage::OnContextMenu(CWnd* pWnd, CPoint point)
 		}
 		case AddMountPointV:
 			{	
-				CFolderDialog fdlg; 
+				CFolderDialog fdlg(NULL, 0, GetParent()); 
 				fdlg.DoModal();
 				CString path = fdlg.GetPathName();
 				if (path.GetLength())

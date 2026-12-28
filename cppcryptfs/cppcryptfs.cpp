@@ -493,49 +493,39 @@ BOOL CcppcryptfsApp::WriteProfileBinary(LPCWSTR section, LPCWSTR entry, LPBYTE p
 }
 
 
+void SendPipeErrorResponse(HANDLE hPipe, LPCWSTR err)
+{
+	wstring mes = wstring(CMD_PIPE_ERROR_STR) + AppDisplayName + L": " + err + L"\n";
+	WriteToNamedPipe(hPipe, mes);
+	FlushFileBuffers(hPipe);
+	DisconnectNamedPipe(hPipe);
+	CloseHandle(hPipe);
+}
+
 void CcppcryptfsApp::SendCmdArgsToSelf(HANDLE hPipe)
 {
 
-	HWND hWnd = ::FindWindow(L"#32770", AppDisplayName);
-	if (!hWnd)
+	HWND hWnd = m_hMainSheetWnd.load(std::memory_order_acquire);
+	if (!hWnd || !::IsWindow(hWnd)) {
+		CloseHandle(hPipe);
 		return;
-
-	DWORD win_proc_id = 0;
-
-	GetWindowThreadProcessId(hWnd, &win_proc_id);
-
-	if (win_proc_id != ::GetCurrentProcessId())
-		return;
+	}
 
 	static_assert(sizeof(WCHAR) == sizeof(wchar_t), "sizeof(WCHAR) != sizeof(wchar_t).");
 	COPYDATASTRUCT cd;
 	memset(&cd, 0, sizeof(cd));
 	cd.dwData = CPPCRYPTFS_COPYDATA_PIPE;
+	cd.cbData = static_cast<DWORD>(sizeof(hPipe));
+	cd.lpData = static_cast<PVOID>(&hPipe);
 
-	std::vector<HANDLE> pipe_v;
-
-	pipe_v.push_back(hPipe);
-	
-	cd.cbData =static_cast<DWORD>(sizeof(hPipe));
-	
-	cd.lpData = static_cast<PVOID>(&pipe_v[0]);
-	
+	// CCryptPropertySheet::OnCopyData always takes ownership of hPipe and
+	// returns TRUE for CPPCRYPTFS_COPYDATA_PIPE. If SendMessageW returns 0
+	// (e.g. window destroyed / DefDlgProcW), close hPipe here without writing
+	// to an unvalidated client.
 	SetLastError(0);
-	SendMessageW(hWnd, WM_COPYDATA, NULL, (LPARAM)&cd);
-	DWORD dwErr = GetLastError();
-	if (dwErr) {
-		if (dwErr == ERROR_ACCESS_DENIED) {
-			ConsoleErrMesPipe(L"SendMessage() returned error \"access denied\".\n\nPerhaps there is"
-				" already an instance of cppcryptfs running with administrator\nprivileges, but"
-				" you invoked this instance of cppcryptfs from a command prompt\nthat is not running"
-				" with administrator privileges.\n\nIf this is the case, then you should start a"
-				" CMD.exe window using\n\"Run as administrator\" and invoke cppcryptfs from within it.", hPipe);
-		} else {
-			WCHAR buf[80];
-			_snwprintf_s(buf, _TRUNCATE, L"SendMessage() returned error code %u", dwErr);
-			ConsoleErrMesPipe(buf, hPipe);
-		}
+	LRESULT handled = SendMessageW(hWnd, WM_COPYDATA, NULL, (LPARAM)&cd);
+	if (!handled) {
+		CloseHandle(hPipe);
 	}
-				
 }
 
