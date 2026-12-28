@@ -35,7 +35,9 @@ THE SOFTWARE.
 #include "ui/cryptdefaults.h"
 #include "ui/certutil.h"
 #include "ui/CryptSettings.h"
+#include "ui/StillInUseDialog.h"
 #include "dokan/cryptdokan.h"
+#include "dokan/OpenHandleInfo.h"
 #include "resource.h"
 #include "locutils.h"
 
@@ -119,10 +121,21 @@ wstring CheckOpenHandles(HWND hWnd, const wchar_t* mp, bool interactive, bool fo
 		return L"Unable to determine if any handles are open";
 	}
 	else if (open_handle_count > 0) {
+		OpenHandlesReport report;
+		{
+			CWaitCursor wait;
+			if (!GetOpenHandleReport(mp, report)) {
+				return L"Unable to determine if any handles are open";
+			}
+		}
+
+		if (report.open_handle_count <= 0 && report.entries.empty()) {
+			return L"";
+		}
+
 		if (interactive) {
-			CString strMsg;
-			strMsg.Format(LocUtils::GetStringFromResources(IDS_IS_STILL_IN_USE).c_str(), mp);
-			auto res = ::MessageBox(hWnd, mp ? strMsg :	LocUtils::GetStringFromResources(IDS_FS_IS_STILL_IN_USE).c_str(), AppDisplayName, MB_YESNO | MB_ICONHAND);
+			CStillInUseDialog dlg(mp, std::move(report), CWnd::FromHandle(hWnd));
+			auto res = dlg.DoModal();
 			if (res == IDYES)
 				return L"";
 			else {
@@ -131,8 +144,13 @@ wstring CheckOpenHandles(HWND hWnd, const wchar_t* mp, bool interactive, bool fo
 			}
 		}
 		else {
-			return mp ? wstring(mp) + L" is still in use.  Use --force to force dismounting." :
+			wstring msg = mp ? wstring(mp) + L" is still in use.  Use --force to force dismounting." :
 				L"Filesystem(s) are still in use.  Use --force to force dismounting.";
+			wstring details = FormatOpenHandleSummary(report);
+			if (!details.empty()) {
+				msg += L"\nOpen handles:\n" + details;
+			}
+			return msg;
 		}
 	}
 	return L"";

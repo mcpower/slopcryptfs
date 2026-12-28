@@ -374,6 +374,7 @@
     <ClInclude Include="ui\savedpasswords.h" />
     <ClInclude Include="ui\SecureEdit.h" />
     <ClInclude Include="ui\SettingsPropertyPage.h" />
+    <ClInclude Include="ui\StillInUseDialog.h" />
     <ClInclude Include="ui\TrayIcon.h" />
     <ClInclude Include="ui\uiutil.h" />
   </ItemGroup>
@@ -458,6 +459,7 @@
     <ClCompile Include="ui\savedpasswords.cpp" />
     <ClCompile Include="ui\SecureEdit.cpp" />
     <ClCompile Include="ui\SettingsPropertyPage.cpp" />
+    <ClCompile Include="ui\StillInUseDialog.cpp" />
     <ClCompile Include="ui\uiutil.cpp" />
   </ItemGroup>
   <ItemGroup>
