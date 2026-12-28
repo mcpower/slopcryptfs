@@ -913,6 +913,12 @@ int get_open_handle_count(const wchar_t* mountpoint)
   return MountPointManager::getInstance().get_open_handle_count(mountpoint);
 }
 
+bool get_open_handle_snapshots(const wchar_t *mountpoint,
+                               vector<VolumeOpenHandlesSnapshot> &out)
+{
+  return MountPointManager::getInstance().get_open_handle_snapshots(mountpoint, out);
+}
+
 BOOL write_volume_name_if_changed(WCHAR dl, wstring& mes) {
   wstring fs_root;
 

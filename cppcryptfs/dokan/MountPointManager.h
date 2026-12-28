@@ -30,6 +30,7 @@ THE SOFTWARE.
 #include <functional>
 
 class CryptThreadData;
+struct VolumeOpenHandlesSnapshot;
 
 class MountPointManager {
 
@@ -69,7 +70,9 @@ public:
 	// which is how the key is stored
 	bool find (const WCHAR *mountpoint, wstring& mpstr) const;
 	void get_mount_points(vector<wstring>& mps, function<bool(const wchar_t *)> filter = NULL) const;
-    int get_open_handle_count(const wchar_t *mountpoint = nullptr);	
+    int get_open_handle_count(const wchar_t *mountpoint = nullptr);
+	bool get_open_handle_snapshots(const wchar_t *mountpoint,
+		vector<VolumeOpenHandlesSnapshot>& out) const;
 
 	// these functions in cryptdokan use the private methods of MountPointManager()
 

@@ -29,7 +29,17 @@ THE SOFTWARE.
 
 #include <winfsp/winfsp.h>
 
+#include <string>
+#include <vector>
+
 class CryptContext;
+
+struct CryptWinFspOpenHandleSnapshot {
+  std::wstring PlainPath;
+  DWORD CreatorPid = 0;
+  ULONGLONG OpenedTime100ns = 0;
+  bool IsDirectory = false;
+};
 
 extern FSP_FILE_SYSTEM_INTERFACE g_CryptWinFspInterface;
 
@@ -42,3 +52,8 @@ NTSTATUS CryptWinFspToNtStatus(DWORD dwError);
 bool CryptWinFspHasPendingVolumeLabelChange(CryptContext *con);
 bool CryptWinFspPersistVolumeLabelIfChanged(CryptContext *con, bool &writeOk);
 void CryptWinFspCleanupVolumeState(CryptContext *con);
+
+// Returns a snapshot of currently open file contexts with active backing
+// handles for the given volume context.
+std::vector<CryptWinFspOpenHandleSnapshot>
+CryptWinFspGetOpenHandles(CryptContext *con);

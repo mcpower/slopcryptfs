@@ -32,6 +32,7 @@ THE SOFTWARE.
 #include <windows.h>
 #include "cryptdokan.h"
 #include "cryptdokanpriv.h"
+#include "cryptwinfsp_ops.h"
 #include "context/cryptcontext.h"
 #include "CryptThreadData.h"
 #include "MountPointManager.h"
@@ -286,4 +287,52 @@ int MountPointManager::get_open_handle_count(const wchar_t *mountpoint)
 	}
 	 
 	return count;
+}
+
+bool MountPointManager::get_open_handle_snapshots(
+	const wchar_t *mountpoint,
+	vector<VolumeOpenHandlesSnapshot>& out) const
+{
+	out.clear();
+
+	auto collect_one = [&out](const wstring& mp, CryptThreadData *td) {
+		VolumeOpenHandlesSnapshot vol;
+		vol.mountpoint = mp;
+		if (td->FileSystem && td->FileSystem->VolumeName[0] != L'\0') {
+			vol.volume_device_name = td->FileSystem->VolumeName;
+		}
+		vol.case_insensitive =
+			td->con.IsCaseInsensitive() ||
+			(td->con.GetConfig() && td->con.GetConfig()->m_PlaintextNames);
+		auto snaps = CryptWinFspGetOpenHandles(&td->con);
+		vol.handles.reserve(snaps.size());
+		for (auto& s : snaps) {
+			OpenHandleSnapshot item;
+			item.plain_path = std::move(s.PlainPath);
+			item.creator_pid = s.CreatorPid;
+			item.opened_time_100ns = s.OpenedTime100ns;
+			item.is_directory = s.IsDirectory;
+			vol.handles.push_back(std::move(item));
+		}
+		out.push_back(std::move(vol));
+	};
+
+	if (!mountpoint) {
+		out.reserve(m_tdatas.size());
+		for (const auto& kv : m_tdatas) {
+			collect_one(kv.first, kv.second);
+		}
+		return true;
+	}
+
+	wstring mpstr;
+	if (!find(mountpoint, mpstr)) {
+		return false;
+	}
+	auto it = m_tdatas.find(mpstr);
+	if (it == m_tdatas.end()) {
+		return false;
+	}
+	collect_one(it->first, it->second);
+	return true;
 }

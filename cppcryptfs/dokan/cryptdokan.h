@@ -74,6 +74,23 @@ BOOL unmount_crypt_fs(const WCHAR *mountpoint, bool wait, wstring &mes);
 
 int get_open_handle_count(const wchar_t* mountpoint = nullptr);
 
+struct OpenHandleSnapshot {
+  wstring plain_path;
+  DWORD creator_pid = 0;
+  ULONGLONG opened_time_100ns = 0;
+  bool is_directory = false;
+};
+
+struct VolumeOpenHandlesSnapshot {
+  wstring mountpoint;
+  wstring volume_device_name;
+  bool case_insensitive = true;
+  vector<OpenHandleSnapshot> handles;
+};
+
+bool get_open_handle_snapshots(const wchar_t *mountpoint,
+                               vector<VolumeOpenHandlesSnapshot> &out);
+
 BOOL wait_for_all_unmounted();
 
 BOOL write_volume_name_if_changed(WCHAR dl, wstring &mes);

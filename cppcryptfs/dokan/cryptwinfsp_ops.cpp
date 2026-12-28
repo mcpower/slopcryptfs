@@ -36,6 +36,7 @@ THE SOFTWARE.
 #include <limits.h>
 #include <string.h>
 
+#include <atomic>
 #include <cstdlib>
 #include <list>
 #include <memory>
@@ -78,7 +79,30 @@ struct CryptFileContext {
   bool HandleWritable = false;
   bool HandleHasSacl = false;
   DWORD HandleExtraAccess = 0;
+  DWORD CreatorPid = 0;
+  ULONGLONG OpenedTime100ns = 0;
+  std::atomic<bool> HasBackingHandle{false};
 };
+
+DWORD GetOperationProcessIdSafe() noexcept {
+  FSP_FILE_SYSTEM_OPERATION_CONTEXT *opCtx =
+      FspFileSystemGetOperationContext();
+  if (!opCtx || !opCtx->Request) {
+    return 0;
+  }
+  if (opCtx->Request->Kind == FspFsctlTransactCreateKind) {
+    return FSP_FSCTL_TRANSACT_REQ_TOKEN_PID(
+        opCtx->Request->Req.Create.AccessToken);
+  }
+  return 0;
+}
+
+ULONGLONG GetCurrentTime100ns() noexcept {
+  FILETIME ft = {};
+  GetSystemTimeAsFileTime(&ft);
+  return (static_cast<ULONGLONG>(ft.dwHighDateTime) << 32) |
+         static_cast<ULONGLONG>(ft.dwLowDateTime);
+}
 
 template <typename Fn>
 NTSTATUS RunWinFspStatusCallback(Fn &&fn) noexcept {
@@ -562,6 +586,7 @@ void CloseBackingHandleLocked(CryptContext *con, CryptFileContext *ctx) {
     ctx->HandleExtraAccess = 0;
 
     con->m_open_handles.erase(hGuard.Handle);
+    ctx->HasBackingHandle.store(false, std::memory_order_release);
     if (ctx->OpenFilesTracked) {
       ctx->OpenFilesTracked = false;
       try {
@@ -1176,12 +1201,15 @@ NTSTATUS WinFspCreate(FSP_FILE_SYSTEM *FileSystem, PWSTR FileName,
     ctx->HandleWritable = handleWritable;
     ctx->HandleHasSacl = handleHasSacl;
     ctx->HandleExtraAccess = handleExtraAccess;
+    ctx->CreatorPid = GetOperationProcessIdSafe();
+    ctx->OpenedTime100ns = GetCurrentTime100ns();
 
     // Transfer handle ownership from handleGuard to ctx + rollback.
     ctx->Handle = handleGuard.Release();
     rollback.Ctx = ctx.get();
 
     con->m_open_handles.insert(ctx->Handle);
+    ctx->HasBackingHandle.store(true, std::memory_order_release);
     if (!isDir) {
       con->m_openfiles.OpenFile(ctx->PlainPath.c_str(), ctx->Handle);
       ctx->OpenFilesTracked = true;
@@ -1418,11 +1446,14 @@ NTSTATUS WinFspOpen(FSP_FILE_SYSTEM *FileSystem, PWSTR FileName,
     ctx->HandleWritable = handleWritable;
     ctx->HandleHasSacl = openHasSacl;
     ctx->HandleExtraAccess = callerExtra;
+    ctx->CreatorPid = GetOperationProcessIdSafe();
+    ctx->OpenedTime100ns = GetCurrentTime100ns();
 
     ctx->Handle = handleGuard.Release();
     openRollback.Ctx = ctx.get();
 
     con->m_open_handles.insert(ctx->Handle);
+    ctx->HasBackingHandle.store(true, std::memory_order_release);
     if (!isDir) {
       con->m_openfiles.OpenFile(ctx->PlainPath.c_str(), ctx->Handle);
       ctx->OpenFilesTracked = true;
@@ -3072,6 +3103,32 @@ void CryptWinFspCleanupVolumeState(CryptContext *con) {
       delete ctx;
     }
   });
+}
+
+std::vector<CryptWinFspOpenHandleSnapshot>
+CryptWinFspGetOpenHandles(CryptContext *con) {
+  std::vector<CryptWinFspOpenHandleSnapshot> result;
+  if (!con) {
+    return result;
+  }
+  lock_guard<mutex> lock(g_OpenContextsMutex);
+  auto it = g_OpenContexts.find(con);
+  if (it == g_OpenContexts.end()) {
+    return result;
+  }
+  result.reserve(it->second.size());
+  for (CryptFileContext *ctx : it->second) {
+    if (!ctx->HasBackingHandle.load(std::memory_order_acquire)) {
+      continue;
+    }
+    CryptWinFspOpenHandleSnapshot snap;
+    snap.PlainPath = CopyPlainPath(ctx);
+    snap.CreatorPid = ctx->CreatorPid;
+    snap.OpenedTime100ns = ctx->OpenedTime100ns;
+    snap.IsDirectory = ctx->IsDirectory;
+    result.push_back(std::move(snap));
+  }
+  return result;
 }
 
 FSP_FILE_SYSTEM_INTERFACE g_CryptWinFspInterface = {
