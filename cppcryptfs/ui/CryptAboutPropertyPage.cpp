@@ -41,6 +41,7 @@ THE SOFTWARE.
 #include "openssl/crypto.h"
 #include "../libcommonutil/commonutil.h"
 #include "locutils.h"
+#include "cryptdefaults.h"
 
 const int LICENSES_COUNT = 8; // Adjust when the number of licenses is changed
 static const WCHAR* licenses[LICENSES_COUNT + 1] = { 0 };
@@ -162,7 +163,7 @@ BOOL CCryptAboutPropertyPage::OnInitDialog()
 		NULL
 	};
 
-	wstring prod = L"cppryptfs";
+	wstring prod = AppDisplayName;
 	wstring ver = L"1.0";
 	wstring copyright = LocUtils::GetStringFromResources(IDS_COPYRIGHT);
 

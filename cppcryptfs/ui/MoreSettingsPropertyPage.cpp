@@ -215,7 +215,7 @@ void CMoreSettingsPropertyPage::OnBnClickedApply()
 			theApp.SaveLanguageToRegistry(selectedLangID);
 
 			// The message will always appear when the value in the registry changes
-			AfxMessageBox(LocUtils::GetStringFromResources(IDS_APLLY_LANGUAGE_RESTART).c_str(), MB_OK | MB_ICONINFORMATION);
+			MessageBox(LocUtils::GetStringFromResources(IDS_APLLY_LANGUAGE_RESTART).c_str(), AppDisplayName, MB_OK | MB_ICONINFORMATION);
 		}
 
 		// In any case, we turn off the button (since the selection in the list is synchronous with the registry)

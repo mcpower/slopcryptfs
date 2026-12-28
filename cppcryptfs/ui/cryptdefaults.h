@@ -29,6 +29,7 @@ THE SOFTWARE.
 #pragma once
 
 
+constexpr const wchar_t* AppDisplayName = L"slopcryptfs";
 constexpr const WCHAR* CryptSettingsRegValName = L"Settings";
 
 

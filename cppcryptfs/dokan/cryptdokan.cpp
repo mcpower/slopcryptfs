@@ -39,6 +39,7 @@ THE SOFTWARE.
 #include "crypt/cryptdefs.h"
 #include "util/util.h"
 #include "ui/uiutil.h"
+#include "ui/cryptdefaults.h"
 
 #include "file/iobufferpool.h"
 
@@ -1265,7 +1266,7 @@ static void InitLogging()
   if (!PathFileExists(logdir)) {
     CString strMsg;
     strMsg.Format(LocUtils::GetStringFromResources(IDS_UNABLE_INIT_LOGGING).c_str(), logdir);
-    ::MessageBox(NULL, strMsg, L"cppcryptfs", MB_OK | MB_ICONEXCLAMATION);
+    ::MessageBox(NULL, strMsg, AppDisplayName, MB_OK | MB_ICONEXCLAMATION);
     return;
   }
 
@@ -1294,11 +1295,11 @@ static void InitLogging()
   if (result == 0) {
     CString strMsg;
     strMsg.Format(LocUtils::GetStringFromResources(IDS_LOGGING_TO_LOGNAME).c_str(), logname.c_str());
-    ::MessageBox(NULL, strMsg, L"cppcryptfs", MB_OK | MB_ICONINFORMATION);
+    ::MessageBox(NULL, strMsg, AppDisplayName, MB_OK | MB_ICONINFORMATION);
   } else {
     CString strMsg;
     strMsg.Format(LocUtils::GetStringFromResources(IDS_UNABLE_OPEN_LOGNAME).c_str(), logname.c_str());
-    ::MessageBox(NULL, strMsg, L"cppcryptfs", MB_OK | MB_ICONERROR);
+    ::MessageBox(NULL, strMsg, AppDisplayName, MB_OK | MB_ICONERROR);
   }
 }
 

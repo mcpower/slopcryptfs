@@ -155,7 +155,7 @@ void CMountPropertyPage::DefaultAction()
 	CString mes = Mount();
 
 	if (mes.GetLength() > 0 && mes != LocUtils::GetStringFromResources(IDS_PASS_CANNOT_BE_EMPTY).c_str())
-		MessageBox(mes, L"cppcryptfs", MB_OK | MB_ICONEXCLAMATION);
+		MessageBox(mes, AppDisplayName, MB_OK | MB_ICONEXCLAMATION);
 }
 
 CString CMountPropertyPage::Mount(LPCWSTR argPath, LPCWSTR argMountPoint, LPCWSTR argPassword, bool argReadOnly, LPCWSTR argConfigPath, bool argReverse)
@@ -360,7 +360,7 @@ CString CMountPropertyPage::Mount(LPCWSTR argPath, LPCWSTR argMountPoint, LPCWST
 
 		if (IsDlgButtonChecked(IDC_SAVE_PASSWORD)) {
 			if (!SavedPasswords::SavePassword(cpath, password.m_buf)) {
-				MessageBox(LocUtils::GetStringFromResources(IDS_UNABLE_SAVE_PASS).c_str(), L"cppcryptfs", MB_ICONEXCLAMATION | MB_OK);
+				MessageBox(LocUtils::GetStringFromResources(IDS_UNABLE_SAVE_PASS).c_str(), AppDisplayName, MB_ICONEXCLAMATION | MB_OK);
 			}
 		}
 
@@ -622,7 +622,7 @@ BOOL CMountPropertyPage::OnInitDialog()
 		pCombo->LimitText(MAX_PATH);
 
 	if (!m_password.ArePasswordBuffersLocked()) {
-		MessageBox(LocUtils::GetStringFromResources(IDS_UNABLE_LOCK_BUFFER).c_str(), L"cppcryptfs", MB_OK | MB_ICONERROR);
+		MessageBox(LocUtils::GetStringFromResources(IDS_UNABLE_LOCK_BUFFER).c_str(), AppDisplayName, MB_OK | MB_ICONERROR);
 	}
 
 	ProcessCommandLine(GetCommandLine(), TRUE);
@@ -743,7 +743,7 @@ void CMountPropertyPage::OnClickedMount()
 
 	CString mes = Mount();
 	if (mes.GetLength() > 0)
-		MessageBox(mes, L"cppcryptfs", MB_OK | MB_ICONEXCLAMATION);
+		MessageBox(mes, AppDisplayName, MB_OK | MB_ICONEXCLAMATION);
 }
 
 
@@ -751,7 +751,7 @@ void CMountPropertyPage::OnClickedDismount()
 {
 	CString mes = Dismount(nullptr, true, false);
 	if (mes.GetLength() > 0 && mes != LocUtils::GetStringFromResources(IDS_CANCELED_BY_USER).c_str())
-		MessageBox(mes, L"cppcryptfs", MB_OK | MB_ICONEXCLAMATION);
+		MessageBox(mes, AppDisplayName, MB_OK | MB_ICONEXCLAMATION);
 }
 
 CString CMountPropertyPage::Dismount(LPCWSTR argMountPoint, bool interactive, bool forceDismount)
@@ -974,7 +974,7 @@ BOOL CMountPropertyPage::OnSetActive()
 							if (mountPoint.GetLength() == 0) {
 								CString strMessage;
 								strMessage.Format(LocUtils::GetStringFromResources(IDS_FAIL_RETRIVE_MPOINT).c_str(), m_lastDirs[i]);
-								MessageBox(strMessage, L"cppcryptfs", MB_OK | MB_ICONEXCLAMATION);
+								MessageBox(strMessage, AppDisplayName, MB_OK | MB_ICONEXCLAMATION);
 								continue;
 							}
 
@@ -983,14 +983,14 @@ BOOL CMountPropertyPage::OnSetActive()
 							if (!SavedPasswords::RetrievePassword(m_lastDirs[i], password.m_buf, password.m_len)) {
 								CString strMessage;
 								strMessage.Format(LocUtils::GetStringFromResources(IDS_FAIL_RETRIVE_PASS).c_str(), m_lastDirs[i]);
-								MessageBox(strMessage, L"cppcryptfs", MB_OK | MB_ICONEXCLAMATION);
+								MessageBox(strMessage, AppDisplayName, MB_OK | MB_ICONEXCLAMATION);
 								continue;
 							}
 
 							CString config_path = theApp.GetProfileString(L"ConfigPaths", path_hash, NULL);
 							CString errMes = Mount(m_lastDirs[i], mountPoint, password.m_buf, flags & READONLY_FLAG, config_path.GetLength() > 0 ? config_path : NULL, flags & REVERSE_FLAG);							
 							if (errMes.GetLength() > 0) {
-								MessageBox(errMes, L"cppcryptfs", MB_OK | MB_ICONEXCLAMATION);
+								MessageBox(errMes, AppDisplayName, MB_OK | MB_ICONEXCLAMATION);
 							}
 						}
 					}
@@ -1216,7 +1216,7 @@ OutputHandler::~OutputHandler()
 		if (m_output_str.length() >= CMD_PIPE_RESPONSE_LENGTH) {
 			bool success = wcsncmp(m_output_str.c_str(), CMD_PIPE_SUCCESS_STR, CMD_PIPE_RESPONSE_LENGTH) == 0;
 			::MessageBox(NULL, m_output_str.c_str() + CMD_PIPE_RESPONSE_LENGTH, 
-				L"cppcryptfs", MB_OK | (success ? 0 : MB_ICONERROR));
+				AppDisplayName, MB_OK | (success ? 0 : MB_ICONERROR));
 		}
 	}
 
@@ -1821,7 +1821,7 @@ void CMountPropertyPage::AddMountPoint(const CString & path)
 		return;
 
 	if (!is_suitable_mountpoint(path)) {
-		MessageBox(LocUtils::GetStringFromResources(IDS_PATH_NOT_SUITABLE_MPOINT).c_str(), L"cppcyrptfs", MB_OK | MB_ICONEXCLAMATION);
+		MessageBox(LocUtils::GetStringFromResources(IDS_PATH_NOT_SUITABLE_MPOINT).c_str(), AppDisplayName, MB_OK | MB_ICONEXCLAMATION);
 		return;
 	}
 
@@ -1830,7 +1830,7 @@ void CMountPropertyPage::AddMountPoint(const CString & path)
 	int i = 0;
 	for (CString mp = mountPointsStr.Tokenize(L"|", i); i >= 0; mp = mountPointsStr.Tokenize(L"|", i)) {
 		if (!lstrcmpi(path, mp)) {
-			MessageBox(LocUtils::GetStringFromResources(IDS_MPOINT_ALREADY_ADDED).c_str(), L"cppcryptfs", MB_OK | MB_ICONEXCLAMATION);
+			MessageBox(LocUtils::GetStringFromResources(IDS_MPOINT_ALREADY_ADDED).c_str(), AppDisplayName, MB_OK | MB_ICONEXCLAMATION);
 			return;
 		}
 	}

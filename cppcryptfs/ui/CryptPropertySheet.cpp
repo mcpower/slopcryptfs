@@ -82,7 +82,7 @@ BOOL CCryptPropertySheet::CanClose()
 {
 	if (!MountPointManager::getInstance().empty()) {
 
-		if (MessageBox(LocUtils::GetStringFromResources(IDS_DISMOUNT_ALL_ON_EXIT).c_str(), L"cppcryptfs",
+		if (MessageBox(LocUtils::GetStringFromResources(IDS_DISMOUNT_ALL_ON_EXIT).c_str(), AppDisplayName,
 			MB_YESNO | MB_ICONEXCLAMATION) == IDYES) {
 
 			CString open_handles_mes = CheckOpenHandles(m_hWnd, nullptr, true, false).c_str();
@@ -333,7 +333,7 @@ BOOL CCryptPropertySheet::OnCopyData(CWnd* pWnd, COPYDATASTRUCT* pCopyDataStruct
 			
 			LockZeroBuffer<WCHAR> cmdLine(CMD_PIPE_MAX_ARGS_LEN, false);
 			if (!cmdLine.IsLocked()) {
-				MessageBox(L"unable to lock command line buffer", L"cppcryptfs", MB_ICONERROR | MB_OK);
+				MessageBox(L"unable to lock command line buffer", AppDisplayName, MB_ICONERROR | MB_OK);
 				return FALSE;
 			}
 			if (auto args = ReadFromNamedPipe(hPipe, cmdLine.m_buf, cmdLine.m_len)) {

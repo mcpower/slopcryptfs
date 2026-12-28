@@ -42,6 +42,7 @@ THE SOFTWARE.
 #include "util/LockZeroBuffer.h"
 #include "util/util.h"
 #include "locutils.h"
+#include "cryptdefaults.h"
 
 static const WCHAR *data_encryption_types[] = {
 	L"AES256-GCM",
@@ -111,7 +112,7 @@ void CCreatePropertyPage::CreateCryptfs()
 	LockZeroBuffer<WCHAR> password2(MAX_PASSWORD_LEN + 1, false);
 
 	if (!password.IsLocked() || !password2.IsLocked()) {
-		MessageBox(LocUtils::GetStringFromResources(IDS_COULD_NOT_LOCK_BUFFER).c_str(), L"cppcryptefs", MB_OK | MB_ICONERROR);
+		MessageBox(LocUtils::GetStringFromResources(IDS_COULD_NOT_LOCK_BUFFER).c_str(), AppDisplayName, MB_OK | MB_ICONERROR);
 		return;
 	}
 
@@ -121,7 +122,7 @@ void CCreatePropertyPage::CreateCryptfs()
 		return;
 
 	if (wcslen(password.m_buf) < 1) {
-		MessageBox(LocUtils::GetStringFromResources(IDS_PASSWORD_EMPTY).c_str(), L"cppcryptfs", MB_OK | MB_ICONEXCLAMATION);
+		MessageBox(LocUtils::GetStringFromResources(IDS_PASSWORD_EMPTY).c_str(), AppDisplayName, MB_OK | MB_ICONEXCLAMATION);
 		return;
 	}
 
@@ -131,12 +132,12 @@ void CCreatePropertyPage::CreateCryptfs()
 		return;
 
 	if (wcslen(password2.m_buf) < 1) {
-		MessageBox(LocUtils::GetStringFromResources(IDS_PASSWORD_REPEAT_EMPTY).c_str(), L"cppcryptfs", MB_OK | MB_ICONEXCLAMATION);
+		MessageBox(LocUtils::GetStringFromResources(IDS_PASSWORD_REPEAT_EMPTY).c_str(), AppDisplayName, MB_OK | MB_ICONEXCLAMATION);
 		return;
 	}
 
 	if (wcscmp(password.m_buf, password2.m_buf)) {
-		MessageBox(LocUtils::GetStringFromResources(IDS_PASSWORD_DO_NOT_MATCH).c_str(), L"cppcryptfs", MB_OK | MB_ICONEXCLAMATION);
+		MessageBox(LocUtils::GetStringFromResources(IDS_PASSWORD_DO_NOT_MATCH).c_str(), AppDisplayName, MB_OK | MB_ICONEXCLAMATION);
 		return;
 	}
 
@@ -148,7 +149,7 @@ void CCreatePropertyPage::CreateCryptfs()
 	pWnd->GetWindowTextW(cpath);
 
 	if (cpath.GetLength() < 1) {
-		MessageBox(LocUtils::GetStringFromResources(IDS_PATH_EMPTY).c_str(), L"cppcryptfs", MB_OK | MB_ICONEXCLAMATION);
+		MessageBox(LocUtils::GetStringFromResources(IDS_PATH_EMPTY).c_str(), AppDisplayName, MB_OK | MB_ICONEXCLAMATION);
 		return;
 	}
 
@@ -156,10 +157,10 @@ void CCreatePropertyPage::CreateCryptfs()
 		CString mes;
 		mes.Format(LocUtils::GetStringFromResources(IDS_PATH_DOES_NOT_EXIST).c_str(), cpath);
 		
-		if (MessageBox(mes, L"cppcryptfs", MB_YESNO | MB_ICONINFORMATION) == IDYES) {
+		if (MessageBox(mes, AppDisplayName, MB_YESNO | MB_ICONINFORMATION) == IDYES) {
 			if (!CreateDirectory(cpath, NULL)) {
 				mes.Format(LocUtils::GetStringFromResources(IDS_PATH_COULD_NOT_CREATE).c_str(), cpath);
-				MessageBox(mes, L"cppcryptfs", MB_OK | MB_ICONEXCLAMATION);
+				MessageBox(mes, AppDisplayName, MB_OK | MB_ICONEXCLAMATION);
 				return;
 			}
 		} else {
@@ -254,7 +255,7 @@ void CCreatePropertyPage::CreateCryptfs()
 	theApp.DoWaitCursor(-1);
 
 	if (!bResult) {
-		MessageBox(&error_mes[0], L"cppcryptfs", MB_OK | MB_ICONEXCLAMATION);
+		MessageBox(&error_mes[0], AppDisplayName, MB_OK | MB_ICONEXCLAMATION);
 		return;
 	}
 
@@ -262,7 +263,7 @@ void CCreatePropertyPage::CreateCryptfs()
 
 	reverse ? mes.Format(LocUtils::GetStringFromResources(IDS_CREATED_REVERSE_FS).c_str(), cpath) : mes.Format(LocUtils::GetStringFromResources(IDS_CREATED_FORWARD_FS).c_str(), cpath);
 
-	MessageBox(mes, L"cppcryptfs", MB_OK | MB_ICONINFORMATION);
+	MessageBox(mes, AppDisplayName, MB_OK | MB_ICONINFORMATION);
 
 	SetDlgItemText(IDC_VOLUME_NAME, L"");
 
@@ -354,7 +355,7 @@ void CCreatePropertyPage::OnClickedSelect()
 		return;
 
 	if (!IsDlgButtonChecked(IDC_REVERSE) && !can_delete_directory(cpath, TRUE)) {
-		MessageBox(LocUtils::GetStringFromResources(IDS_DIRECTORY_NOT_EMPTY).c_str(), L"cppcryptfs", MB_OK | MB_ICONEXCLAMATION);
+		MessageBox(LocUtils::GetStringFromResources(IDS_DIRECTORY_NOT_EMPTY).c_str(), AppDisplayName, MB_OK | MB_ICONEXCLAMATION);
 		return;
 	}
 
@@ -473,7 +474,7 @@ BOOL CCreatePropertyPage::OnInitDialog()
 	pLbox->EnableWindow(IsDlgButtonChecked(IDC_LONG_FILE_NAMES));
 
 	if (!m_password.ArePasswordBuffersLocked() || !m_password2.ArePasswordBuffersLocked()) {
-		MessageBox(LocUtils::GetStringFromResources(IDS_UNABLE_LOCK_BUFFERS).c_str(), L"cppcryptfs", MB_OK | MB_ICONERROR);
+		MessageBox(LocUtils::GetStringFromResources(IDS_UNABLE_LOCK_BUFFERS).c_str(), AppDisplayName, MB_OK | MB_ICONERROR);
 	}
 
 	const auto scryptN = theApp.GetProfileIntW(L"CreateOptions", L"ScryptN", DEFAULT_SCRYPTN);

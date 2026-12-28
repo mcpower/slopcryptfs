@@ -317,17 +317,17 @@ void CSettingsPropertyPage::OnClickedEnableSavingPasswords()
 		CryptSettings::getInstance().GetSettingCurrent(NEVER_SAVE_HISTORY, neversavehistory);
 		if (neversavehistory) {
 			MessageBox(LocUtils::GetStringFromResources(IDS_PASS_WILL_NOT_BE_SAVED).c_str(),
-				L"cppcryptfs", MB_OK | MB_ICONINFORMATION);
+				AppDisplayName, MB_OK | MB_ICONINFORMATION);
 		}		
 	} else {		
 		int numSavedPasswords = SavedPasswords::ClearSavedPasswords(FALSE);
 		if (numSavedPasswords < 0) {
-			MessageBox(LocUtils::GetStringFromResources(IDS_UNABLE_COUNT_SAVED_PASS).c_str(), L"cppcryptfs", MB_ICONEXCLAMATION | MB_OK);
+			MessageBox(LocUtils::GetStringFromResources(IDS_UNABLE_COUNT_SAVED_PASS).c_str(), AppDisplayName, MB_ICONEXCLAMATION | MB_OK);
 		} else if (numSavedPasswords > 0) {
-			int result = MessageBox(LocUtils::GetStringFromResources(IDS_DELETE_ALL_SAVED_PASS).c_str(), L"cppcryptfs", MB_ICONWARNING | MB_YESNO);
+			int result = MessageBox(LocUtils::GetStringFromResources(IDS_DELETE_ALL_SAVED_PASS).c_str(), AppDisplayName, MB_ICONWARNING | MB_YESNO);
 			if (result == IDYES) {
 				if (SavedPasswords::ClearSavedPasswords(TRUE) != numSavedPasswords) {
-					MessageBox(LocUtils::GetStringFromResources(IDS_UNABLE_DELETE_SAVED_PASS).c_str(), L"cppcryptfs", MB_ICONEXCLAMATION | MB_OK);
+					MessageBox(LocUtils::GetStringFromResources(IDS_UNABLE_DELETE_SAVED_PASS).c_str(), AppDisplayName, MB_ICONEXCLAMATION | MB_OK);
 				}
 			}
 		}
@@ -351,7 +351,7 @@ void CSettingsPropertyPage::OnClickedNeverSaveHistory()
 
 		if (enablesavingpasswords) {
 			MessageBox(LocUtils::GetStringFromResources(IDS_NEVER_SAVE_HISTORY_HINT).c_str(),
-				L"cppcryptfs", MB_OK | MB_ICONINFORMATION);
+				AppDisplayName, MB_OK | MB_ICONINFORMATION);
 		}
 		
 		wstring mes;
@@ -374,7 +374,7 @@ void CSettingsPropertyPage::OnClickedNeverSaveHistory()
 		DeleteAllRegisteryValues(CPPCRYPTFS_REG_PATH L"CreateOptions", mes);
 		error += mes;
 		if (!error.empty()) {
-			MessageBox(LocUtils::GetStringFromResources(IDS_UNABLE_DELETE_HISTORY).c_str(), L"cppcryptfs",
+			MessageBox(LocUtils::GetStringFromResources(IDS_UNABLE_DELETE_HISTORY).c_str(), AppDisplayName,
 							MB_OK | MB_ICONEXCLAMATION);
 		}
 	}
