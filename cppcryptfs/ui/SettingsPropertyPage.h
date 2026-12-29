@@ -69,6 +69,7 @@ public:
 #endif
 protected:
 	std::unordered_map<int, std::unique_ptr<CryptSetting>> m_controls;
+	CToolTipCtrl m_ToolTip;
 	void SetControlChanged(int id);
 	void SetControls(CryptSetting::SetType set_type);	
 protected:
@@ -77,6 +78,7 @@ protected:
 	DECLARE_MESSAGE_MAP()
 public:
 	virtual BOOL OnInitDialog();
+	virtual BOOL PreTranslateMessage(MSG* pMsg);
 	afx_msg void OnSelchangeThreads();
 	afx_msg void OnSelchangeBuffersize();
 	afx_msg void OnBnClickedCaseinsensitive();
@@ -91,7 +93,6 @@ public:
 	afx_msg void OnClickedOpenOnMounting();
 	afx_msg void OnClickedEncryptKeysInMemory();
 	afx_msg void OnClickedCacheKeysInMemory();
-	afx_msg void OnBnClickedFastMounting();
 	afx_msg void OnClickedWarnIfInUseOnDismounting();
 	afx_msg void OnClickedDenyOtherSessions();
 	afx_msg void OnClickedDenyServices();

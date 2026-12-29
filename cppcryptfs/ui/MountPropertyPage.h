@@ -55,7 +55,6 @@ class CMountPropertyPage : public CCryptPropertyPage
 	DECLARE_DYNAMIC(CMountPropertyPage)
 
 private:
-	static  void HandleTooltipsActivation(MSG *pMsg, CWnd *This, CWnd *disabledCtrls[], int numOfCtrls, CToolTipCtrl *pTooltip);
 	int OpenFileManagementShell(const CString& mp);	
 protected:
 	CToolTipCtrl m_ToolTip;

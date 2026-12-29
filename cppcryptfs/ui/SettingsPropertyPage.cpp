@@ -80,7 +80,6 @@ BEGIN_MESSAGE_MAP(CSettingsPropertyPage, CPropertyPage)
 	ON_BN_CLICKED(IDC_OPEN_ON_MOUNTING, &CSettingsPropertyPage::OnClickedOpenOnMounting)
 	ON_BN_CLICKED(IDC_ENCRYPT_KEYS_IN_MEMORY, &CSettingsPropertyPage::OnClickedEncryptKeysInMemory)
 	ON_BN_CLICKED(IDC_CACHE_KEYS_IN_MEMORY, &CSettingsPropertyPage::OnClickedCacheKeysInMemory)
-	ON_BN_CLICKED(IDC_FAST_MOUNTING, &CSettingsPropertyPage::OnBnClickedFastMounting)
 	ON_BN_CLICKED(IDC_WARN_IF_IN_USE_ON_DISMOUNTING, &CSettingsPropertyPage::OnClickedWarnIfInUseOnDismounting)
 	ON_BN_CLICKED(IDC_DENY_OTHER_SESSIONS, &CSettingsPropertyPage::OnClickedDenyOtherSessions)
 	ON_BN_CLICKED(IDC_DENY_SERVICES, &CSettingsPropertyPage::OnClickedDenyServices)
@@ -215,8 +214,6 @@ BOOL CSettingsPropertyPage::OnInitDialog()
 
 	DO_CHECKBOX(CACHE_KEYS_IN_MEMORY);
 
-	DO_CHECKBOX(FAST_MOUNTING);
-
 	DO_CHECKBOX(WARN_IF_IN_USE_ON_DISMOUNT);
 
 	DO_CHECKBOX(DENY_OTHER_SESSIONS);
@@ -225,12 +222,45 @@ BOOL CSettingsPropertyPage::OnInitDialog()
 
 	DO_CHECKBOX(MULTITHREADED);
 
-	SetControls(CryptSetting::SetType::Current);  
+	SetControls(CryptSetting::SetType::Current);
+
+	const bool hasToolTip = m_ToolTip.Create(this) != FALSE;
+
+	// WinFsp mounts synchronously without Dokany's callback delay, so fast
+	// mounting is always in effect; keep the registry setting untouched for
+	// compatibility with upstream cppcryptfs.
+	CheckDlgButton(IDC_FAST_MOUNTING, BST_CHECKED);
+	CWnd* pFastMount = GetDlgItem(IDC_FAST_MOUNTING);
+	if (pFastMount) {
+		pFastMount->EnableWindow(FALSE);
+		if (hasToolTip) {
+			m_ToolTip.AddTool(pFastMount, L"Always enabled with WinFsp.");
+		}
+	}
+
+	if (hasToolTip) {
+		m_ToolTip.Activate(TRUE);
+	}
 	
 	// return TRUE unless you set the focus to a control
 	// EXCEPTION: OCX Property Pages should return FALSE
 
 	return TRUE;
+}
+
+BOOL CSettingsPropertyPage::PreTranslateMessage(MSG* pMsg)
+{
+	if (m_ToolTip.GetSafeHwnd()) {
+		CWnd* disabledCtrls[1];
+		int numCtrls = 0;
+		CWnd* pFastMount = GetDlgItem(IDC_FAST_MOUNTING);
+		if (pFastMount && !pFastMount->IsWindowEnabled()) {
+			disabledCtrls[numCtrls++] = pFastMount;
+		}
+		HandleTooltipsActivation(pMsg, this, disabledCtrls, numCtrls, &m_ToolTip);
+	}
+
+	return CCryptPropertyPage::PreTranslateMessage(pMsg);
 }
 
 void CSettingsPropertyPage::SetControls(CryptSetting::SetType set_type)
@@ -402,12 +432,6 @@ void CSettingsPropertyPage::OnClickedEncryptKeysInMemory()
 void CSettingsPropertyPage::OnClickedCacheKeysInMemory()
 {
 	SetControlChanged(IDC_CACHE_KEYS_IN_MEMORY);	
-}
-
-
-void CSettingsPropertyPage::OnBnClickedFastMounting()
-{
-	SetControlChanged(IDC_FAST_MOUNTING);	
 }
 
 
