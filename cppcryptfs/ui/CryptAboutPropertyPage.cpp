@@ -43,7 +43,17 @@ THE SOFTWARE.
 #include "locutils.h"
 #include "cryptdefaults.h"
 
-const int LICENSES_COUNT = 8; // Adjust when the number of licenses is changed
+static constexpr UINT kLicenseIds[] = {
+	IDR_LICENSE_CPPCRYPTFS,
+	IDR_LICENSE_OPENSSL,
+	IDR_LICENSE_RAPIDJSON,
+	IDR_LICENSE_DOKANY_MIR,
+	IDR_LICENSE_WINFSP,
+	IDR_LICENSE_SECURY_EDIT,
+	IDR_LICENSE_GETOPT,
+	IDR_LICENSE_AESSIV,
+};
+static constexpr int LICENSES_COUNT = static_cast<int>(_countof(kLicenseIds));
 static const WCHAR* licenses[LICENSES_COUNT + 1] = { 0 };
 static CStringW storage[LICENSES_COUNT];
 
@@ -51,10 +61,8 @@ void LoadLicensesFromResource() {
 	static bool loaded = false;
 	if (loaded) return;
 
-	UINT startId = IDR_LICENSE_CPPCRYPTFS;
-
 	for (int i = 0; i < LICENSES_COUNT; i++) {
-		UINT currentId = startId + i;
+		UINT currentId = kLicenseIds[i];
 		licenses[i] = L"";
 
 		HRSRC hRes = FindResource(AfxGetResourceHandle(), MAKEINTRESOURCE(currentId), RT_RCDATA);
@@ -146,7 +154,7 @@ BOOL CCryptAboutPropertyPage::OnInitDialog()
 	static const CString listViewStringOpenSSL = LocUtils::GetStringFromResources(IDS_LVIEW_COPYRIGHT_OPENSSL).c_str();
 	static const CString listViewStringRapidJSON = LocUtils::GetStringFromResources(IDS_LVIEW_COPYRIGHT_RAPIDJSON).c_str();
 	static const CString listViewStringDokanyMir = LocUtils::GetStringFromResources(IDS_LVIEW_COPYRIGHT_DOKANY_MIR).c_str();
-	static const CString listViewStringDokanyLib = LocUtils::GetStringFromResources(IDS_LVIEW_COPYRIGHT_DOKANY_LIB).c_str();
+	static const CString listViewStringWinFsp = LocUtils::GetStringFromResources(IDS_LVIEW_COPYRIGHT_WINFSP).c_str();
 	static const CString listViewStringSecuryEdit = LocUtils::GetStringFromResources(IDS_LVIEW_COPYRIGHT_SECURE_EDIT).c_str();
 	static const CString listViewStringGetOpt = LocUtils::GetStringFromResources(IDS_LVIEW_COPYRIGHT_GETOPT_PORT).c_str();
 	static const CString listViewStringAESSIV = LocUtils::GetStringFromResources(IDS_LVIEW_COPYRIGHT_AES_SIV).c_str();
@@ -156,12 +164,14 @@ BOOL CCryptAboutPropertyPage::OnInitDialog()
 		listViewStringOpenSSL,
 		listViewStringRapidJSON,
 		listViewStringDokanyMir,
-		listViewStringDokanyLib,
+		listViewStringWinFsp,
 		listViewStringSecuryEdit,
 		listViewStringGetOpt,
 		listViewStringAESSIV,
 		NULL
 	};
+	static_assert(_countof(components) - 1 == LICENSES_COUNT,
+		"components[] and kLicenseIds[] must stay in sync");
 
 	wstring prod = AppDisplayName;
 	wstring ver = L"1.0";
@@ -236,11 +246,13 @@ BOOL CCryptAboutPropertyPage::OnInitDialog()
 	for (i = 0; components[i]; i++)
 		pList->InsertItem(i, components[i]);
 
-	pList->SetItemState(0, LVIS_SELECTED, LVIS_SELECTED);
-	
-
-
 	CWnd *pWnd = GetDlgItem(IDC_INFO);
+
+	if (pWnd) {
+		pWnd->SendMessage(EM_SETLIMITTEXT, 0, 0);
+	}
+
+	pList->SetItemState(0, LVIS_SELECTED, LVIS_SELECTED);
 
 	if (pWnd) {
 		pWnd->SetWindowTextW(lf_to_crlf(licenses[0]));
@@ -308,7 +320,7 @@ void CCryptAboutPropertyPage::OnItemchangedComponentsList(NMHDR *pNMHDR, LRESULT
 		CWnd *pWnd = GetDlgItem(IDC_INFO);
 
 		if (pWnd) {
-			if (pNMLV->iItem < sizeof(licenses) / sizeof(licenses[0])) {
+			if (pNMLV->iItem >= 0 && pNMLV->iItem < LICENSES_COUNT) {
 				pWnd->SetWindowTextW(lf_to_crlf(licenses[pNMLV->iItem]));
 			} else {
 				pWnd->SetWindowTextW(L"");

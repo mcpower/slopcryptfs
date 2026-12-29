@@ -488,8 +488,8 @@
   <ItemGroup>
     <Text Include="res\lic\aessiv_en.txt" />
     <Text Include="res\lic\cppcryptfs_en.txt" />
-    <Text Include="res\lic\dokany_lib_en.txt" />
     <Text Include="res\lic\dokany_mir_en.txt" />
+    <Text Include="res\lic\winfsp_en.txt" />
     <Text Include="res\lic\getopt_en.txt" />
     <Text Include="res\lic\openssl_en.txt" />
     <Text Include="res\lic\rapidjson_en.txt" />
