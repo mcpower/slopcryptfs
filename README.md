@@ -5,16 +5,20 @@
 
 slopcryptfs
 ------
+
+This project uses WinFsp - Windows File System Proxy, Copyright (C) Bill Zissimopoulos: https://github.com/winfsp/winfsp
+
 This is an AI slop fork of cppcryptfs with the following features:
-- **Replace Dokany with [WinFsp](https://winfsp.dev/)**. Dokany was causing a bunch of issues, [some acknowledged](https://github.com/dokan-dev/dokany/blob/master/tests/fstest/CONFORMANCE_GAPS.md) and some not. Fixing those bugs was harder than just porting this project from Dokany to WinFsp.
+- **Replace Dokany with [WinFsp](https://winfsp.dev/)**. Dokany [was causing a bunch of issues](https://github.com/bailey27/cppcryptfs/issues/18#issuecomment-8133828559). Fixing those bugs and waiting for a Dokany release was harder than just porting this project from Dokany to WinFsp.
   - Reverse mode is not (and will not be) supported for maintenance purposes.
   - Mount Manager / Recycle Bin isn't supported either.
+- **Shows what's being used and which process is using it** when trying to dismount an in-use filesystem.
 - **Drop-in replacement** for cppcryptfs. Settings are shared so you can switch between the two seamlessly.
 - Miscellaneous bugfixes Gemini Neon (High) somehow found just by me asking "any other race conditions?"
 
 The code itself is 100% slop:
 - All written by Gemini Neon (High).
-- All reviewed by Hydrogen, Helium, Neon, Carbon at their maximum effort levels, plus Opus 5.5 (Medium).
+- All reviewed by Helium, Neon, Carbon at their maximum effort levels, plus Opus 5.5 (Medium) when I have quota and Hydrogen when I can be bothered.
 - **Zero human review.** I slopped this out while sick. Even if I wasn't sick, I don't have any filesystem experience so I wouldn't be able to meaningfully review it.
 
 I have used it myself with fewer issues than the Dokan implementation. This is provided with zero warranty.
@@ -810,5 +814,3 @@ The gocryptfs [compatability matrix](https://github.com/rfjakob/gocryptfs/wiki/C
 
 Note: cppcryptfs now keeps version number parity with gocryptfs to indicate its compatibility
 with gocryptfs.  cppcryptfs is now version 1.4 and should be able to mount all filesystems created with gocryptfs 1.4.
-
-
