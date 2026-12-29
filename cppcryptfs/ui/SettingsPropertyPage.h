@@ -85,7 +85,6 @@ public:
 	afx_msg void OnCbnSelchangeCachettl();
 	afx_msg void OnBnClickedDefaults();
 	afx_msg void OnBnClickedRecommended();
-	afx_msg void OnClickedMountmanager();
 	afx_msg void OnClickedResetwarnings();
 	afx_msg void OnClickedEnableSavingPasswords();
 	afx_msg void OnClickedNeverSaveHistory();

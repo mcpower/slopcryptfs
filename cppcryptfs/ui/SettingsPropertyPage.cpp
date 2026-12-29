@@ -72,7 +72,6 @@ BEGIN_MESSAGE_MAP(CSettingsPropertyPage, CPropertyPage)
 	ON_CBN_SELCHANGE(IDC_CACHETTL, &CSettingsPropertyPage::OnCbnSelchangeCachettl)
 	ON_BN_CLICKED(IDC_DEFAULTS, &CSettingsPropertyPage::OnBnClickedDefaults)
 	ON_BN_CLICKED(IDC_RECOMMENDED, &CSettingsPropertyPage::OnBnClickedRecommended)
-	ON_BN_CLICKED(IDC_MOUNTMANAGER, &CSettingsPropertyPage::OnClickedMountmanager)
 	ON_BN_CLICKED(IDC_RESETWARNINGS, &CSettingsPropertyPage::OnClickedResetwarnings)
 	ON_BN_CLICKED(IDC_ENABLE_SAVING_PASSWORDS, &CSettingsPropertyPage::OnClickedEnableSavingPasswords)
 	ON_BN_CLICKED(IDC_NEVER_SAVE_HISTORY, &CSettingsPropertyPage::OnClickedNeverSaveHistory)
@@ -200,8 +199,6 @@ BOOL CSettingsPropertyPage::OnInitDialog()
 
 	DO_CHECKBOX(CASEINSENSITIVE);
 
-	DO_CHECKBOX(MOUNTMANAGER);
-
 	DO_CHECKBOX(ENABLE_SAVING_PASSWORDS);
 
 	DO_CHECKBOX(NEVER_SAVE_HISTORY);
@@ -238,6 +235,25 @@ BOOL CSettingsPropertyPage::OnInitDialog()
 		}
 	}
 
+	// Mount Manager / Recycle Bin is not yet implemented for the WinFsp backend;
+	// leave the shared registry value untouched for upstream cppcryptfs.
+	CheckDlgButton(IDC_MOUNTMANAGER, BST_UNCHECKED);
+	CWnd* pMountManager = GetDlgItem(IDC_MOUNTMANAGER);
+	if (pMountManager) {
+		pMountManager->EnableWindow(FALSE);
+		if (hasToolTip) {
+			m_ToolTip.AddTool(pMountManager, L"Not yet supported in slopcryptfs.");
+		}
+	}
+
+	CWnd* pResetWarnings = GetDlgItem(IDC_RESETWARNINGS);
+	if (pResetWarnings) {
+		pResetWarnings->EnableWindow(FALSE);
+		if (hasToolTip) {
+			m_ToolTip.AddTool(pResetWarnings, L"Only applies to Mount Manager warnings, which are not yet supported.");
+		}
+	}
+
 	if (hasToolTip) {
 		m_ToolTip.Activate(TRUE);
 	}
@@ -251,11 +267,18 @@ BOOL CSettingsPropertyPage::OnInitDialog()
 BOOL CSettingsPropertyPage::PreTranslateMessage(MSG* pMsg)
 {
 	if (m_ToolTip.GetSafeHwnd()) {
-		CWnd* disabledCtrls[1];
+		static const int kTooltipCtrlIds[] = {
+			IDC_FAST_MOUNTING,
+			IDC_MOUNTMANAGER,
+			IDC_RESETWARNINGS,
+		};
+		CWnd* disabledCtrls[_countof(kTooltipCtrlIds)];
 		int numCtrls = 0;
-		CWnd* pFastMount = GetDlgItem(IDC_FAST_MOUNTING);
-		if (pFastMount && !pFastMount->IsWindowEnabled()) {
-			disabledCtrls[numCtrls++] = pFastMount;
+		for (int id : kTooltipCtrlIds) {
+			CWnd* pCtrl = GetDlgItem(id);
+			if (pCtrl && !pCtrl->IsWindowEnabled()) {
+				disabledCtrls[numCtrls++] = pCtrl;
+			}
 		}
 		HandleTooltipsActivation(pMsg, this, disabledCtrls, numCtrls, &m_ToolTip);
 	}
@@ -317,13 +340,6 @@ void CSettingsPropertyPage::OnBnClickedDefaults()
 void CSettingsPropertyPage::OnBnClickedRecommended()
 {
 	SetControls(CryptSetting::SetType::Recommended);
-}
-
-
-
-void CSettingsPropertyPage::OnClickedMountmanager()
-{
-	SetControlChanged(IDC_MOUNTMANAGER);	
 }
 
 
