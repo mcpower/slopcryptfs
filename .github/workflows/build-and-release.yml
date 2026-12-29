@@ -26,6 +26,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Detect Visual Studio toolset and Spectre libraries
         id: vs
@@ -198,7 +200,21 @@ jobs:
               throw "Expected binary missing: $f"
             }
             $vi = (Get-Item $f).VersionInfo
-            Write-Host "$($vi.OriginalFilename) | Product=$($vi.ProductName) | Ver=$($vi.FileVersion)"
+            Write-Host "$($vi.OriginalFilename) | Product=$($vi.ProductName) | FileVer=$($vi.FileVersion) | ProductVer=$($vi.ProductVersion)"
+            if ($env:GITHUB_REF_TYPE -eq 'tag') {
+              if ($env:GITHUB_REF_NAME -cnotmatch '^v[0-9][A-Za-z0-9._+-]*$') {
+                throw "Unsupported release tag format '$($env:GITHUB_REF_NAME)'"
+              }
+              $expectedVer = $env:GITHUB_REF_NAME.Substring(1)
+              $expectedPattern = '^' + [regex]::Escape($expectedVer) + ' \([0-9a-f]{8,}\)$'
+              if ($vi.ProductVersion -cnotmatch $expectedPattern) {
+                throw "Unexpected ProductVersion '$($vi.ProductVersion)' for tag '$($env:GITHUB_REF_NAME)' in $f"
+              }
+            } else {
+              if ($vi.ProductVersion -cnotmatch '^[0-9][A-Za-z0-9._+-]* \([0-9a-f]{8,}\)$') {
+                throw "Unexpected ProductVersion '$($vi.ProductVersion)' in $f"
+              }
+            }
             $bytes = [System.IO.File]::ReadAllBytes($f)
             $ascii = [System.Text.Encoding]::ASCII.GetString($bytes)
             $utf16 = [System.Text.Encoding]::Unicode.GetString($bytes)
