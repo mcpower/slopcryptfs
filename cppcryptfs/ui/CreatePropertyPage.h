@@ -63,6 +63,7 @@ public:
 #endif
 
 protected:
+	CToolTipCtrl m_ToolTip;
 	virtual void DoDataExchange(CDataExchange* pDX);    // DDX/DDV support
 
 	DECLARE_MESSAGE_MAP()
@@ -70,11 +71,11 @@ public:
 	afx_msg void OnClickedSelect();
 	afx_msg void OnClickedCreate();
 	virtual BOOL OnInitDialog();
+	virtual BOOL PreTranslateMessage(MSG* pMsg);
 	afx_msg void OnLbnSelchangeFilenameEncryption();
 	afx_msg void OnCbnSelchangePath();
 	CSecureEdit m_password;
 	CSecureEdit m_password2;
-	afx_msg void OnClickedReverse();
 	afx_msg void OnClickedSelectConfigPath();
 	afx_msg void OnSelchangeLongnamemax();
 	afx_msg void OnClickedLongFileNames();

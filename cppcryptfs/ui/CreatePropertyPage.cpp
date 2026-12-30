@@ -84,7 +84,6 @@ BEGIN_MESSAGE_MAP(CCreatePropertyPage, CPropertyPage)
 	ON_BN_CLICKED(IDC_CREATE, &CCreatePropertyPage::OnClickedCreate)
 	ON_LBN_SELCHANGE(IDC_FILENAME_ENCRYPTION, &CCreatePropertyPage::OnLbnSelchangeFilenameEncryption)
 	ON_CBN_SELCHANGE(IDC_PATH, &CCreatePropertyPage::OnCbnSelchangePath)
-	ON_BN_CLICKED(IDC_REVERSE, &CCreatePropertyPage::OnClickedReverse)
 	ON_BN_CLICKED(IDC_SELECT_CONFIG_PATH, &CCreatePropertyPage::OnClickedSelectConfigPath)
 	ON_CBN_SELCHANGE(IDC_LONGNAMEMAX, &CCreatePropertyPage::OnSelchangeLongnamemax)
 	ON_BN_CLICKED(IDC_LONG_FILE_NAMES, &CCreatePropertyPage::OnClickedLongFileNames)
@@ -283,10 +282,6 @@ void CCreatePropertyPage::CreateCryptfs()
 
 	theApp.WriteProfileStringW(L"CreateOptions", L"DisableStreams", cdisablestreams);
 
-	CString creverse = IsDlgButtonChecked(IDC_REVERSE) ? L"1" : L"0";
-
-	theApp.WriteProfileStringW(L"CreateOptions", L"Reverse", creverse);
-
 	CComboBox* pLbox = (CComboBox*)GetDlgItem(IDC_FILENAME_ENCRYPTION);
 	if (!pLbox)
 		return;
@@ -393,8 +388,6 @@ BOOL CCreatePropertyPage::OnInitDialog()
 
 	CString cdisablestreams = theApp.GetProfileStringW(L"CreateOptions", L"DisableStreams", L"0");
 
-	CString creverse = theApp.GetProfileStringW(L"CreateOptions", L"Reverse", L"0");
-
 	//To extract localization-independent text from the registry
 	CString cfnenc;
 	CString cfnenc_tmp = theApp.GetProfileStringW(L"CreateOptions", L"FilenameEncryption", L"AES256-EME");
@@ -412,7 +405,20 @@ BOOL CCreatePropertyPage::OnInitDialog()
 
 	CheckDlgButton(IDC_DISABLE_STREAMS, cdisablestreams == L"1");
 
-	CheckDlgButton(IDC_REVERSE, creverse == L"1");
+	// Reverse mode is not yet implemented for the WinFsp backend; leave the
+	// shared CreateOptions\Reverse registry value untouched for upstream cppcryptfs.
+	CheckDlgButton(IDC_REVERSE, BST_UNCHECKED);
+	const bool hasToolTip = m_ToolTip.Create(this) != FALSE;
+	CWnd* pReverseWnd = GetDlgItem(IDC_REVERSE);
+	if (pReverseWnd) {
+		pReverseWnd->EnableWindow(FALSE);
+		if (hasToolTip) {
+			m_ToolTip.AddTool(pReverseWnd, L"Not yet supported in slopcryptfs.");
+		}
+	}
+	if (hasToolTip) {
+		m_ToolTip.Activate(TRUE);
+	}
 
 	CComboBox *pBox = (CComboBox*)GetDlgItem(IDC_PATH);
 
@@ -524,19 +530,19 @@ void CCreatePropertyPage::OnCbnSelchangePath()
 }
 
 
-void CCreatePropertyPage::OnClickedReverse()
+BOOL CCreatePropertyPage::PreTranslateMessage(MSG* pMsg)
 {
-	// TODO: Add your control notification handler code here
+	if (m_ToolTip.GetSafeHwnd()) {
+		CWnd* disabledCtrls[1];
+		int numCtrls = 0;
+		CWnd* pReverseWnd = GetDlgItem(IDC_REVERSE);
+		if (pReverseWnd && !pReverseWnd->IsWindowEnabled()) {
+			disabledCtrls[numCtrls++] = pReverseWnd;
+		}
+		HandleTooltipsActivation(pMsg, this, disabledCtrls, numCtrls, &m_ToolTip);
+	}
 
-	CComboBox *pEncBox = (CComboBox*)GetDlgItem(IDC_DATA_ENCRYPTION);
-
-	if (!pEncBox)
-		return;
-
-	BOOL bIsChecked = IsDlgButtonChecked(IDC_REVERSE);
-
-	pEncBox->SelectString(-1, data_encryption_types[bIsChecked ? AES256_SIV_INDEX : AES256_GCM_INDEX]);
-	
+	return CCryptPropertyPage::PreTranslateMessage(pMsg);
 }
 
 
