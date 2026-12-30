@@ -7,8 +7,6 @@ import re
 import subprocess
 import sys
 
-ANCESTOR_TAG_PATTERNS = ("v[0-9]*-slop[0-9]*", "v[0-9]*")
-
 
 def run_git(root: Path, *args: str) -> str | None:
     try:
@@ -25,13 +23,6 @@ def run_git(root: Path, *args: str) -> str | None:
         return None
 
 
-def get_git_short_hash(root: Path) -> str:
-    short_hash = run_git(root, "rev-parse", "--short=8", "HEAD")
-    if short_hash and re.fullmatch(r"[0-9a-fA-F]+", short_hash):
-        return short_hash
-    return "nogit"
-
-
 def normalize_tag_version(tag: str) -> str | None:
     tag = tag.strip()
     if not re.fullmatch(r"v[0-9]+[A-Za-z0-9._+-]*", tag):
@@ -39,22 +30,9 @@ def normalize_tag_version(tag: str) -> str | None:
     return tag[1:]
 
 
-def get_ci_tag_version() -> str | None:
-    ref = os.environ.get("GITHUB_REF", "").strip()
-    ref_type = os.environ.get("GITHUB_REF_TYPE", "").strip()
-    ref_name = os.environ.get("GITHUB_REF_NAME", "").strip()
-    if ref_type == "tag" and ref_name:
-        return normalize_tag_version(ref_name)
-    if ref.startswith("refs/tags/"):
-        return normalize_tag_version(ref[len("refs/tags/") :])
-    return None
-
-
 def slop_rank_key(ver: str) -> tuple[int, int]:
     m = re.search(r"-slop([0-9]+)(?:$|[._+-])", ver)
-    if m:
-        return (1, int(m.group(1)))
-    return (0, 0)
+    return (1, int(m.group(1))) if m else (0, 0)
 
 
 def pick_best_tag_at(root: Path, rev: str, pattern: str) -> str | None:
@@ -122,8 +100,16 @@ def describe_ancestor_tag_version(root: Path, pattern: str) -> str | None:
 
 
 def get_base_display_version(root: Path, fallback_version: str) -> str:
-    ci_ver = get_ci_tag_version()
-    if ci_ver:
+    # Prefer CI release tag env vars (e.g. GitHub Actions tag builds).
+    ref = os.environ.get("GITHUB_REF", "").strip()
+    ref_type = os.environ.get("GITHUB_REF_TYPE", "").strip()
+    ref_name = os.environ.get("GITHUB_REF_NAME", "").strip()
+    ci_tag = ""
+    if ref_type == "tag" and ref_name:
+        ci_tag = ref_name
+    elif ref.startswith("refs/tags/"):
+        ci_tag = ref[len("refs/tags/") :]
+    if ci_ver := normalize_tag_version(ci_tag):
         return ci_ver
 
     # Check exact tags on HEAD before walking ancestors so an exact non-slop
@@ -132,7 +118,7 @@ def get_base_display_version(root: Path, fallback_version: str) -> str:
     if exact_ver:
         return exact_ver
 
-    for pattern in ANCESTOR_TAG_PATTERNS:
+    for pattern in ("v[0-9]*-slop[0-9]*", "v[0-9]*"):
         git_ver = describe_ancestor_tag_version(root, pattern)
         if git_ver:
             return git_ver
@@ -149,17 +135,6 @@ def get_display_version(root: Path, fallback_version: str) -> str:
     ):
         return f"{version}-dirty"
     return version
-
-
-def write_if_changed(out_header: Path, content: str) -> None:
-    content_bytes = content.encode("utf-8")
-    try:
-        if out_header.read_bytes() == content_bytes:
-            return
-    except OSError:
-        pass
-    out_header.parent.mkdir(parents=True, exist_ok=True)
-    out_header.write_bytes(content_bytes)
 
 
 def main() -> int:
@@ -182,7 +157,10 @@ def main() -> int:
         return 1
 
     comma_version = version_str.replace(".", ",")
-    git_hash = get_git_short_hash(root)
+    short_hash = run_git(root, "rev-parse", "--short=8", "HEAD")
+    git_hash = (
+        short_hash if short_hash and re.fullmatch(r"[0-9a-fA-F]+", short_hash) else "nogit"
+    )
     display_version = get_display_version(root, version_str)
 
     content = f"""#pragma once
@@ -194,7 +172,15 @@ def main() -> int:
 #define VER_PRODUCTVERSION_STR "{display_version} ({git_hash})"
 """
 
-    write_if_changed(args.out, content)
+    # Skip writing identical bytes so MSBuild doesn't unnecessarily recompile resources.
+    content_bytes = content.encode("utf-8")
+    try:
+        if args.out.read_bytes() == content_bytes:
+            return 0
+    except OSError:
+        pass
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_bytes(content_bytes)
     return 0
 
 
