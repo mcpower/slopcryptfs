@@ -121,7 +121,7 @@ def describe_ancestor_tag_version(root: Path, pattern: str) -> str | None:
     return base_ver if distance == 0 else f"{base_ver}+{distance}"
 
 
-def get_display_version(root: Path, fallback_version: str) -> str:
+def get_base_display_version(root: Path, fallback_version: str) -> str:
     ci_ver = get_ci_tag_version()
     if ci_ver:
         return ci_ver
@@ -138,6 +138,17 @@ def get_display_version(root: Path, fallback_version: str) -> str:
             return git_ver
 
     return fallback_version
+
+
+def get_display_version(root: Path, fallback_version: str) -> str:
+    version = get_base_display_version(root, fallback_version)
+    # Match `git describe --dirty` (tracked changes only) without taking
+    # .git/index.lock during parallel MSBuild runs.
+    if run_git(
+        root, "--no-optional-locks", "status", "--porcelain", "--untracked-files=no"
+    ):
+        return f"{version}-dirty"
+    return version
 
 
 def write_if_changed(out_header: Path, content: str) -> None:
