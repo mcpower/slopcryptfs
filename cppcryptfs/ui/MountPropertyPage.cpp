@@ -408,17 +408,24 @@ BOOL CMountPropertyPage::OnInitDialog()
 	SetDlgItemText(IDC_DEBUGINFO, debug_mes);
 
 	//Create the ToolTip control
-	if (!m_ToolTip.Create(this))
+	const bool hasToolTip = m_ToolTip.Create(this) != FALSE;
+	if (!hasToolTip)
 	{
 		TRACE0("Unable to create the ToolTip!");
-	} else
-	{
-		// Add tool tips to the controls, either by hard coded string 
-		// or using the string table resource
-		CWnd *pWnd = GetDlgItem(IDC_SAVE_PASSWORD);
-		if (pWnd) {
-			m_ToolTip.AddTool(pWnd, LocUtils::GetStringFromResources(IDS_TOOLTIP_ENABLE_SAVE_PASS).c_str());
+	}
+
+	// Reverse mode is not yet implemented for the WinFsp backend.
+	CheckDlgButton(IDC_REVERSE, BST_UNCHECKED);
+	CWnd *pReverseWnd = GetDlgItem(IDC_REVERSE);
+	if (pReverseWnd) {
+		pReverseWnd->EnableWindow(FALSE);
+		if (hasToolTip) {
+			m_ToolTip.AddTool(pReverseWnd, L"Not yet supported in slopcryptfs.");
 		}
+	}
+
+	if (hasToolTip) {
+		m_ToolTip.Activate(TRUE);
 	}
 
 	CComboBox *pBox = (CComboBox*)GetDlgItem(IDC_PATH);
@@ -929,8 +936,6 @@ BOOL CMountPropertyPage::OnSetActive()
 	bool save_passwords_enabled = false;
 	CryptSettings::getInstance().GetSettingCurrent(ENABLE_SAVING_PASSWORDS, save_passwords_enabled);
 
-	m_ToolTip.Activate(!save_passwords_enabled);
-
 	pBox = (CComboBox*)GetDlgItem(IDC_CONFIG_PATH);
 
 	if (pBox) {
@@ -968,7 +973,7 @@ BOOL CMountPropertyPage::OnSetActive()
 						pBox->SetWindowText(config_path);
 						int flags = theApp.GetProfileInt(L"MountFlags", path_hash, 0);
 						CheckDlgButton(IDC_READONLY, (flags & READONLY_FLAG) != 0);
-						CheckDlgButton(IDC_REVERSE, (flags & REVERSE_FLAG) != 0);
+						CheckDlgButton(IDC_REVERSE, BST_UNCHECKED);
 						CheckDlgButton(IDC_AUTO_MOUNT, (flags & AUTO_MOUNT_FLAG) != 0);
 
 						LockZeroBuffer<WCHAR> password(MAX_PASSWORD_LEN + 1, true);
@@ -996,8 +1001,15 @@ BOOL CMountPropertyPage::OnSetActive()
 	}
 
 	CWnd *pSavePwWnd = GetDlgItem(IDC_SAVE_PASSWORD);
-	if (pSavePwWnd)
+	if (pSavePwWnd) {
 		pSavePwWnd->EnableWindow(save_passwords_enabled);
+		if (m_ToolTip.GetSafeHwnd()) {
+			m_ToolTip.DelTool(pSavePwWnd);
+			if (!save_passwords_enabled) {
+				m_ToolTip.AddTool(pSavePwWnd, LocUtils::GetStringFromResources(IDS_TOOLTIP_ENABLE_SAVE_PASS).c_str());
+			}
+		}
+	}
 
 	if (!save_passwords_enabled)
 		CheckDlgButton(IDC_SAVE_PASSWORD, FALSE);
@@ -1059,7 +1071,7 @@ void CMountPropertyPage::OnCbnSelchangePath()
 
 	int flags = theApp.GetProfileInt(L"MountFlags", path_hash, 0);
 	CheckDlgButton(IDC_READONLY, (flags & READONLY_FLAG) != 0);
-	CheckDlgButton(IDC_REVERSE, (flags & REVERSE_FLAG) != 0);
+	CheckDlgButton(IDC_REVERSE, BST_UNCHECKED);
 	CheckDlgButton(IDC_AUTO_MOUNT, (flags & AUTO_MOUNT_FLAG) != 0);
 
 	bool save_passwords_enabled = false;
@@ -1629,18 +1641,20 @@ void CMountPropertyPage::OnEditchangePath()
 
 BOOL CMountPropertyPage::PreTranslateMessage(MSG* pMsg)
 {
-	// TODO: Add your specialized code here and/or call the base class
-
-	
-
-	CWnd *pSavePass = GetDlgItem(IDC_SAVE_PASSWORD);
-
-	if (pSavePass && !pSavePass->IsWindowEnabled()) {
-
-		CMountPropertyPage::HandleTooltipsActivation(pMsg, this, &pSavePass, 1, &m_ToolTip);
-
-	} else {
-		m_ToolTip.RelayEvent(pMsg);
+	if (m_ToolTip.GetSafeHwnd()) {
+		static const int kTooltipCtrlIds[] = {
+			IDC_SAVE_PASSWORD,
+			IDC_REVERSE,
+		};
+		CWnd *disabledCtrls[_countof(kTooltipCtrlIds)];
+		int numCtrls = 0;
+		for (int id : kTooltipCtrlIds) {
+			CWnd *pCtrl = GetDlgItem(id);
+			if (pCtrl && !pCtrl->IsWindowEnabled()) {
+				disabledCtrls[numCtrls++] = pCtrl;
+			}
+		}
+		HandleTooltipsActivation(pMsg, this, disabledCtrls, numCtrls, &m_ToolTip);
 	}
 
 	return CCryptPropertyPage::PreTranslateMessage(pMsg);
